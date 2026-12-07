@@ -221,29 +221,24 @@ func (d *Node) findTeam(ref string) (teamDir, error) {
 	return teamDir{}, &Error{Kind: KindAmbiguousTeam, Msg: fmt.Sprintf("two teams are named %q: give the team hash instead", ref)}
 }
 
-// newTeamDir picks the folder for a team (spec 19.2): <folder>/<name>, or
-// with a suffix when that folder holds another team's log.
-func (d *Node) newTeamDir(teamName, team string) teamDir {
-	root := d.Store.Dir()
-	for i := 1; ; i++ {
-		dirName := teamName
-		if i > 1 || teamName == store.PersonalDir {
-			dirName = fmt.Sprintf("%s-%d", teamName, max(i, 2))
-		}
-		dir := filepath.Join(root, dirName)
-		lp := filepath.Join(dir, teamlog.LogName(teamName))
-		ops, _, err := teamlog.ReadFile(lp)
-		if err == nil && len(ops) == 0 {
-			if _, err := os.Stat(lp); errors.Is(err, os.ErrNotExist) {
-				return teamDir{Team: team, Name: teamName, Dir: dir, Log: lp}
-			}
-		}
-		for _, o := range ops {
-			if o.Kind == teamlog.CreateTeam && o.Hash() == team {
-				return teamDir{Team: team, Name: teamName, Dir: dir, Log: lp}
-			}
+// teamNameTaken refuses a second team of the same name (spec 19.2): a
+// member holds at most one team of a name, so a pin names one team for
+// them. team is the hash of the team being joined, which may be held
+// already, or "".
+func (d *Node) teamNameTaken(teamName, team string) *Error {
+	for _, t := range d.teamDirs() {
+		if t.Name == teamName && t.Team != team {
+			return &Error{Kind: KindTeamNameTaken, Msg: fmt.Sprintf("you already hold a team named %s (in %s); a member holds one team of a name, so a pin names one team", teamName, t.Dir)}
 		}
 	}
+	return nil
+}
+
+// newTeamDir is the folder for a team (spec 19.2): <folder>/<name>. Team
+// names are unique per member, so there is no suffix.
+func (d *Node) newTeamDir(teamName, team string) teamDir {
+	dir := filepath.Join(d.Store.Dir(), teamName)
+	return teamDir{Team: team, Name: teamName, Dir: dir, Log: filepath.Join(dir, teamlog.LogName(teamName))}
 }
 
 // load reads and replays a team's log.
@@ -322,10 +317,8 @@ func (d *Node) CreateTeam(teamName string) (TeamView, error) {
 	}
 	d.teams.mu.Lock()
 	defer d.teams.mu.Unlock()
-	for _, t := range d.teamDirs() {
-		if t.Name == teamName {
-			return TeamView{}, fmt.Errorf("you already hold a team named %s (in %s)", teamName, t.Dir)
-		}
+	if e := d.teamNameTaken(teamName, ""); e != nil {
+		return TeamView{}, e
 	}
 	op := teamlog.Create(d.self.Key, teamName, addr.Canonical(d.self.Email), d.now())
 	t := d.newTeamDir(teamName, op.Hash())

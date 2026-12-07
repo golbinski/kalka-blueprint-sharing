@@ -89,9 +89,6 @@ type SeedInfo struct {
 	Parent      string `json:"parent,omitempty"`
 	ParentRel   string `json:"parent_rel,omitempty"`
 	ParentTitle string `json:"parent_title,omitempty"`
-	// BacklinkMissing: the parent is held and has no budded entry for
-	// this seed (a failed second write); the UI offers to add it.
-	BacklinkMissing bool `json:"backlink_missing,omitempty"`
 }
 
 // EntryView is one review log entry with its derived states (spec 6.7).
@@ -288,7 +285,7 @@ func (d *Node) docView(_ context.Context, path string, doc *bp.Document, snapsho
 		}
 		if id, title, ok := e.Budded(); ok {
 			ev.BuddedSeed, ev.BuddedTitle = id, title
-			if sf, err := d.Store.Resolve(id); err == nil && sf != nil {
+			if sf, err := d.Store.Find(id); err == nil && sf != nil {
 				ev.BuddedRel = d.rel(sf.Path)
 			}
 		}
@@ -308,17 +305,9 @@ func (d *Node) docView(_ context.Context, path string, doc *bp.Document, snapsho
 		v.IssueKey = r.Payload
 	}
 	if doc.IsSeed() {
-		si := &SeedInfo{Parent: doc.OriginDoc()}
-		if si.Parent != "" {
-			if pf, err := d.Store.Resolve(si.Parent); err == nil && pf != nil {
-				si.ParentRel, si.ParentTitle = d.rel(pf.Path), pf.Doc.Title()
-				si.BacklinkMissing = true
-				for _, it := range pf.Doc.Items() {
-					if id, _, ok := it.Entry.Budded(); ok && id == v.KalkaID {
-						si.BacklinkMissing = false
-					}
-				}
-			}
+		si := &SeedInfo{}
+		if pf := d.Store.SeedParent(v.KalkaID); pf != nil {
+			si.Parent, si.ParentRel, si.ParentTitle = pf.Doc.KalkaID(), d.rel(pf.Path), pf.Doc.Title()
 		}
 		v.Seed = si
 	}

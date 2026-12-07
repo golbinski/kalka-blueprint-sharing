@@ -310,13 +310,15 @@ func (d *Daemon) apiBud(w http.ResponseWriter, r *http.Request) {
 
 func (d *Daemon) apiBacklink(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		Seed string `json:"seed"`
+		Seed   string `json:"seed"`
+		Parent string `json:"parent"`
+		From   string `json:"from,omitempty"`
 	}
 	if err := readBody(r, &req); err != nil {
 		fail(w, http.StatusBadRequest, err)
 		return
 	}
-	e, err := d.Backlink(req.Seed)
+	e, err := d.Backlink(req.Seed, req.Parent, req.From)
 	if err != nil {
 		fail(w, http.StatusBadRequest, err)
 		return
@@ -368,14 +370,13 @@ func (d *Daemon) apiGraph(w http.ResponseWriter, r *http.Request) {
 
 func (d *Daemon) apiPromote(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		Path   string `json:"path"`
-		Status string `json:"status"`
+		Path string `json:"path"`
 	}
 	if err := readBody(r, &req); err != nil {
 		fail(w, http.StatusBadRequest, err)
 		return
 	}
-	if err := d.Promote(req.Path, req.Status); err != nil {
+	if err := d.Promote(req.Path); err != nil {
 		fail(w, http.StatusBadRequest, err)
 		return
 	}

@@ -109,18 +109,10 @@ func TestPlanRules(t *testing.T) {
 		want       string
 	}{
 		{"open epic, unclaimed goal", "epic.md", func(d string) { epic(d, "", goals(epicGoals)); leaf(d, epicID, "", goals(criterion)) }, "P030"},
-		{"closed is a label, unclaimed goal", "epic.md", func(d string) {
-			epic(d, "kalka_status: closed\n", goals(epicGoals))
-			leaf(d, epicID, "kalka_status: closed\n", goals(criterion))
-		}, "P030"},
-		{"closed is a label, claimed goal", "epic.md", func(d string) {
-			epic(d, "kalka_status: closed\n", goals("goal G1: x\n"))
+		{"claimed goal", "epic.md", func(d string) {
+			epic(d, "", goals("goal G1: x\n"))
 			leaf(d, epicID, "", goals(criterion))
 		}, ""},
-		{"adopted breakdown", "epic.md", func(d string) {
-			epic(d, "kalka_breakdown: adopted\n", goals(epicGoals))
-			leaf(d, epicID, "", goals(criterion))
-		}, "P032"},
 		{"parent not here", "leaf.md", func(d string) { leaf(d, otherID, "", goals(criterion)) }, "P010"},
 		{"parent with no kalka_parent", "leaf.md", func(d string) {
 			leaf(d, "", "", goals(strings.Replace(criterion, "parent#G1", "G1", 1)+"goal G1: x\n")+invs("affects parent#E1\n"))

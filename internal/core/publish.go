@@ -226,9 +226,8 @@ func (d *Node) releaseLocked(f *store.File, doc *bp.Document, h *held, personal 
 		d.pushTeam(h.dir.Team)
 		return PublishResult{Path: path, Team: teamName, Version: head.Release.Version}, false, nil
 	}
-	if doc.IsDomain() {
-		doc.SetFrontmatter(bp.KeyVersion, strconv.FormatInt(v, 10))
-	}
+	// Every kind carries its release number (spec 6.2).
+	doc.SetFrontmatter(bp.KeyVersion, strconv.FormatInt(v, 10))
 	e, err := bp.NewRelease(doc, addr.Canonical(d.self.Email), d.now(), v, false, o.incorporates, o.note, d.signerIn(h))
 	if err != nil {
 		return res, false, err

@@ -84,10 +84,13 @@ type Info struct {
 	Team          string `json:"team,omitempty"`
 	Domain        string `json:"domain,omitempty"`
 	DomainVersion int64  `json:"domain_version,omitempty"`
-	// Seed: kalka_status is seed (spec 6.11); the page lists it under Seeds.
+	// Seed: kalka_kind is seed (spec 6.11); the page lists it under Seeds.
 	Seed bool `json:"seed,omitempty"`
 	// Parent is the kalka_id of the parent plan node (kalka_parent).
 	Parent string `json:"parent,omitempty"`
+	// Budded are the kalka_ids of the seeds split off this document, from
+	// its budded entries: a seed's only link to its parent (spec 6.11).
+	Budded []string `json:"-"`
 	// Traces is the number of trace blocks, valid or not (spec 6.10).
 	Traces int `json:"traces,omitempty"`
 	// Issue is a valid kalka_issue (spec 6.2), as written; what the
@@ -95,9 +98,6 @@ type Info struct {
 	Issue string `json:"issue,omitempty"`
 	// Archived: a valid kalka_archived; lists hide it by default.
 	Archived bool `json:"archived,omitempty"`
-	// From is the source kalka_id of a copy or a move (spec 20.7), so a
-	// link to the source still resolves.
-	From string `json:"from,omitempty"`
 	// New is how many comments and deviations by others the user has not
 	// seen (filled in by core for the lists).
 	New int `json:"new,omitempty"`
@@ -264,12 +264,14 @@ func (s *Store) refresh(p string) (changed, external bool) {
 			info.Issue = r.String()
 		}
 		_, info.Archived = d.Archived()
-		_, _, info.From = d.TransferredFrom()
 		for _, it := range d.Items() {
 			if e := it.Entry; e != nil {
 				info.Entries++
 				at, _ := time.Parse(bp.TimeLayout, e.Timestamp)
 				info.Notes = append(info.Notes, Note{ID: e.ID, Author: e.Author, Kind: e.Kind, At: at})
+				if id, _, ok := e.Budded(); ok {
+					info.Budded = append(info.Budded, id)
+				}
 				if at.After(info.Activity) {
 					info.Activity = at
 				}
@@ -367,18 +369,14 @@ func (s *Store) FindIn(dir, kalkaID string) (*File, error) {
 	return s.find(kalkaID, dir)
 }
 
-// Resolve is Find, falling back to a document copied or moved from
-// kalkaID (spec 14, 20.7): a seed's parent, a budded link. Of several
-// copies, the first by path.
-func (s *Store) Resolve(kalkaID string) (*File, error) {
-	if f, err := s.Find(kalkaID); f != nil || err != nil {
-		return f, err
-	}
-	kalkaID = strings.ToLower(kalkaID)
+// SeedParent is the document whose budded entry names the seed seedID
+// (spec 6.11), or nil. Of several, the first by path.
+func (s *Store) SeedParent(seedID string) *File {
+	seedID = strings.ToLower(seedID)
 	s.mu.Lock()
 	var paths []string
 	for p, i := range s.index {
-		if i.From == kalkaID {
+		if slices.Contains(i.Budded, seedID) {
 			paths = append(paths, p)
 		}
 	}
@@ -386,10 +384,10 @@ func (s *Store) Resolve(kalkaID string) (*File, error) {
 	slices.Sort(paths)
 	for _, p := range paths {
 		if f, err := s.Load(p); err == nil {
-			return f, nil
+			return f
 		}
 	}
-	return nil, nil
+	return nil
 }
 
 func (s *Store) find(kalkaID, dir string) (*File, error) {

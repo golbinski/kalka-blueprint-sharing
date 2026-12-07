@@ -141,22 +141,17 @@ func TestApprovalOrder(t *testing.T) {
 	}
 }
 
-// No approval state outside a team document, and kalka_status: closed is
-// an ordinary label: a draft.
+// No approval state outside a team blueprint.
 func TestApprovalScope(t *testing.T) {
 	for _, src := range []string{
 		"# Local\n",
 		"---\nkalka_id: 4be1c0ffee0100000000000000000000\nkalka_owner: dana@example.org\n---\n# Personal\n",
-		"---\nkalka_id: 4be1c0ffee0100000000000000000000\nkalka_owner: dana@example.org\nkalka_team: parcels\nkalka_status: seed\n---\n# Seed\n",
+		"---\nkalka_id: 4be1c0ffee0100000000000000000000\nkalka_owner: dana@example.org\nkalka_team: parcels\nkalka_kind: seed\n---\n# Seed\n",
 		"---\nkalka_id: 4be1c0ffee0100000000000000000000\nkalka_owner: dana@example.org\nkalka_team: parcels\nkalka_kind: domain\nkalka_domain: parcels\n---\n# Domain\n",
 	} {
 		if got := mustParse(t, src).FileApproval(); got.State != "" {
 			t.Errorf("%q: state %q", src, got.State)
 		}
-	}
-	closed := mustParse(t, strings.Replace(relDoc, "kalka_team: parcels\n", "kalka_team: parcels\nkalka_status: closed\n", 1))
-	if got := closed.FileApproval().Text(); got != ApprovalDraft {
-		t.Errorf("closed: %q", got)
 	}
 }
 

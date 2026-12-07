@@ -296,7 +296,6 @@ function planLine(doc: Doc): string {
   }
   if (criteria.length > 0) parts.push(plural(criteria.length, 'acceptance criterion', 'acceptance criteria'))
   if (p.children.length > 0) parts.push(plural(p.children.length, 'child', 'children'))
-  if (p.breakdown) parts.push(p.breakdown === 'adopted' ? 'breakdown adopted from outside kalka' : 'broken down in kalka')
   return parts.join(' · ') || 'Part of a plan.'
 }
 

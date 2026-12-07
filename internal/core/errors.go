@@ -29,6 +29,9 @@ const (
 	KindUnknownTeam   = "unknown-team"
 	KindAmbiguousTeam = "ambiguous-team"
 	KindLastOwner     = "last-owner"
+	// KindTeamNameTaken: a member holds at most one team of a name, so
+	// a pin <team>/<domain>@vN names one team for them (spec 19.2).
+	KindTeamNameTaken = "team-name-taken"
 	KindPaused        = "paused"
 	KindFormat        = "format"
 	KindDuplicate     = "duplicate"

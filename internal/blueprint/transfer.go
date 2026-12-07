@@ -18,9 +18,7 @@ const (
 	KindTransfer          = "transfer"
 	KindTransferWithdrawn = "transfer-withdrawn"
 
-	KeyCopiedFrom = name.Product + "_copied_from"
-	KeyMovedFrom  = name.Product + "_moved_from"
-	KeyMovedTo    = name.Product + "_moved_to"
+	KeyMovedTo = name.Product + "_moved_to"
 
 	ModeCopy = "copy"
 	ModeMove = "move"
@@ -182,24 +180,6 @@ func ParseOrigin(s string) (team, id string, ok bool) {
 	return m[1], m[2], true
 }
 
-// CopiedFrom, MovedFrom and MovedTo are the transfer keys (spec 6.2), as
-// written.
-func (d *Document) CopiedFrom() string { return d.get(KeyCopiedFrom) }
-func (d *Document) MovedFrom() string  { return d.get(KeyMovedFrom) }
-func (d *Document) MovedTo() string    { return d.get(KeyMovedTo) }
-
-// TransferredFrom is the source of a copy or a move, and the mode, from
-// the frontmatter; "" when the document did not come by a transfer.
-func (d *Document) TransferredFrom() (mode, team, id string) {
-	if s := d.MovedFrom(); s != "" {
-		if t, i, ok := ParseOrigin(s); ok {
-			return ModeMove, t, i
-		}
-	}
-	if s := d.CopiedFrom(); s != "" {
-		if t, i, ok := ParseOrigin(s); ok {
-			return ModeCopy, t, i
-		}
-	}
-	return "", "", ""
-}
+// MovedTo is a moved document's stub key (spec 6.2), as written: where it
+// went. A copy or the moved document carries no key naming its source.
+func (d *Document) MovedTo() string { return d.get(KeyMovedTo) }

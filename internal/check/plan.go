@@ -176,7 +176,7 @@ func children(docs Docs, id string) []*bp.Document {
 	return cs
 }
 
-// planProblems are the plan-graph rules of doc (P010 to P032, and I020
+// planProblems are the plan-graph rules of doc (P010 to P031, and I020
 // for parent#<id> invariants).
 func planProblems(doc *bp.Document, docs Docs) []bp.Problem {
 	var out []bp.Problem
@@ -262,24 +262,18 @@ func planProblems(doc *bp.Document, docs Docs) []bp.Problem {
 			}
 		}
 	}
-	// Goal coverage: an unclaimed goal is a warning, approved or not;
-	// with an adopted breakdown, a finding to decide.
+	// Goal coverage: an unclaimed goal is a warning, approved or not.
 	if !searched && doc.KalkaID() != "" && (docs == nil || len(docs.Children(doc.KalkaID())) == 0) {
 		if hasGoal(doc) && (missing == "" || !hasParent) {
 			out = append(out, bp.NewProblem("P011", 1, "the plan nodes below were not looked up, only the files checked, so goal coverage was not checked; check with --domain <folder>"))
 		}
 		return out
 	}
-	adopted := doc.Breakdown() == bp.BreakdownAdopted
 	for _, n := range GoalTree(doc, docs) {
 		if n.Kind != bp.KindGoal || n.State != GoalUnclaimed {
 			continue
 		}
-		rule, msg := "P030", "no child goal and no criterion claims it yet (realizes parent#"+n.ID+")"
-		if adopted {
-			rule, msg = "P032", "no story claims it; decide whether one is missing, or say in the plan why none is needed"
-		}
-		p := bp.NewProblem(rule, n.Line, fmt.Sprintf("goal %s: %s", n.ID, msg))
+		p := bp.NewProblem("P030", n.Line, fmt.Sprintf("goal %s: no child goal and no criterion claims it yet (realizes parent#%s)", n.ID, n.ID))
 		p.Node = n.ID
 		out = append(out, p)
 	}

@@ -91,11 +91,12 @@ func TestSamples(t *testing.T) {
 				t.Errorf("%s: trace block %d is invalid", rel, i)
 			}
 		}
-		// kalka tracks no delivery: no sample carries a status that once
-		// meant it, and no goal or criterion has a state beyond claimed.
+		// No sample carries a key kalka dropped.
 		raw, _ := os.ReadFile(p)
-		if strings.Contains(string(raw), "kalka_status: closed") {
-			t.Errorf("%s: kalka_status: closed is only a label now", rel)
+		for _, k := range []string{"kalka_status:", "kalka_origin:", "kalka_breakdown:", "kalka_copied_from:", "kalka_moved_from:"} {
+			if strings.Contains(string(raw), "\n"+k) {
+				t.Errorf("%s: %s is no longer a kalka key", rel, k)
+			}
 		}
 		return nil
 	})

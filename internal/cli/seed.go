@@ -84,21 +84,9 @@ func cmdSeed(args []string, stdout, stderr io.Writer, now func() time.Time) int 
 		fmt.Fprintf(stderr, "seed: %s has format errors; run `%s check %s`\n", parentPath, name.Binary, parentPath)
 		return exitProblems
 	}
-	// A parent without a kalka_id gets one first, as on a first send.
-	if parent.KalkaID() == "" {
-		parent.SetFrontmatter(name.FrontmatterID, bp.NewKalkaID())
-		if parent.Owner() == "" {
-			parent.SetFrontmatter(name.FrontmatterOwner, email)
-		}
-		if err := fsutil.WriteAtomic(parentPath, parent.Bytes(), raw); err != nil {
-			return failWith(*asJSON, stdout, stderr, fmt.Errorf("seed: %w", err))
-		}
-		if raw, err = os.ReadFile(parentPath); err == nil {
-			parent, err = bp.Parse(raw)
-		}
-		if err != nil {
-			return failWith(*asJSON, stdout, stderr, fmt.Errorf("seed: %w", err))
-		}
+	// Seeds are split off team documents only (spec 6.11).
+	if parent.KalkaID() == "" || parent.Team() == "" {
+		return failWith(*asJSON, stdout, stderr, &core.Error{Kind: core.KindNotShared, Msg: "seed: seeds are split off team documents; publish this one to a team first"})
 	}
 	seed, _, err := bp.Bud(parent, bp.SeedSpec{KalkaID: bp.NewKalkaID(), Owner: email, Title: *title, Problem: *msg, Why: *why, At: now(), From: *from}, sign(parentPath))
 	if err != nil {
@@ -115,7 +103,7 @@ func cmdSeed(args []string, stdout, stderr io.Writer, now func() time.Time) int 
 		if err == nil {
 			var p *bp.Document
 			if p, err = bp.Parse(cur); err == nil {
-				if entry, err = bp.AddBacklink(p, seed, email, now(), sign(parentPath)); err == nil && entry != nil {
+				if entry, err = bp.AddBacklink(p, seed, *from, email, now(), sign(parentPath)); err == nil && entry != nil {
 					err = fsutil.WriteAtomic(parentPath, p.Bytes(), cur)
 				}
 			}
@@ -127,7 +115,7 @@ func cmdSeed(args []string, stdout, stderr io.Writer, now func() time.Time) int 
 			// Never bud a second seed: the backlink is added later, from
 			// the seed, in the UI.
 			fmt.Fprintf(stderr, "seed: wrote %s, but could not add the backlink to %s: %v\n", seedPath, parentPath, err)
-			fmt.Fprintln(stderr, "seed: do not run this again; open the seed in the UI and choose \"Add the backlink\"")
+			fmt.Fprintf(stderr, "seed: do not run this again; run `%s seed backlink %s --parent %s`\n", name.Binary, seedPath, parentPath)
 			return exitProblems
 		}
 		break

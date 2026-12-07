@@ -151,7 +151,7 @@ criterion AC1: The queue head is notified exactly once
 - A goal at a middle level realizes a goal of its own parent: `goal G4: …` with `realizes parent#G1`. It may name several goals of the same parent.
 - A goal's state is computed, never written: *unclaimed* (nothing realizes it) or *claimed*. Criteria carry no state: kalka does not record whether anything is implemented; the tracker, git and CI do.
 - A team document also has an approval state, computed from its review log: *draft*, *approved vN* or *changed since approved vN*. The owner approves with `kalka approve <file>`; never write it by hand. `kalka context` names each level's state: it says where the review stands, not whether the work is done.
-- An unclaimed goal is a warning (`P030`), on a draft or an approved document alike. With `kalka_breakdown: adopted` (the stories came from outside kalka), coverage is a finding to decide on (`P032`); `decomposed` says kalka was used to make the split.
+- An unclaimed goal is a warning (`P030`), on a draft or an approved document alike. Warnings never block: a deliberate gap is fine, the line just shows it.
 - In a trace, a business step names the criterion it demonstrates with `covers AC1`. One chain then runs from the epic's goal through the criterion and the business steps to code with a `ref`.
 
 *Why agents benefit:* the goals above a blueprint say why it exists and what it must not break, and the criteria say when it is done. An agent that reads `kalka context` before starting works toward the epic's goals instead of only the words of one story, sees which sibling story already claims a goal, and a reviewer sees at once which goal nothing serves yet.
@@ -300,13 +300,13 @@ term queue head: The member whose reservation is first in the queue
 
 ## When to split off a seed
 
-A *seed* is a small blueprint (`kalka_status: seed`) holding an idea split off from a plan that is growing. Split one off when:
+A *seed* is a small document (`kalka_kind: seed`) holding an idea split off from a team document that is growing. Split one off when:
 
 - the work needs a module outside the plan's scope;
 - a deviation turns out to be a feature of its own;
 - a reviewer's comment raises something worth doing, but not now.
 
-In kalka, "Create seed" on a deviation entry, or `kalka seed <file> --from <entry id> --title "<title>"`, writes the seed with its problem and why it was split off, and with `kalka_origin: <kalka_id>#<entry id>` naming where it came from, and records a `budded` entry in the document it came from so the two stay linked. The seed waits in the team's pre-backlog until its owner promotes it.
+In kalka, "Create seed" on a deviation entry, or `kalka seed <file> --from <entry id> --title "<title>"`, writes the seed with its problem and why it was split off, and records a `budded` entry in the document it came from: that entry is the link between the two. The seed waits in the team's pre-backlog until its owner promotes it.
 
 ## Check before handing over
 
@@ -338,8 +338,6 @@ The exit code is 0 when there is nothing to fix, 1 for errors, 2 for warnings on
 | `F012` | error | **Domain named parent.** A domain document is named `parent`, the reserved name of the parent plan node in references. |
 | `F013` | warning | **Domain parent malformed.** A domain document's `kalka_parent:` is not `<team>/<domain>@v<N>`; it is ignored. |
 | `F014` | warning | **Parent plan node malformed.** `kalka_parent:` of a document that is not a domain document is not a `kalka_id`; it is ignored. |
-| `F015` | warning | **Seed origin malformed.** `kalka_origin:` is not `<kalka_id>` or `<kalka_id>#<entry id>`; it is ignored. |
-| `F016` | warning | **Breakdown not known.** `kalka_breakdown:` is not `decomposed` or `adopted`; it is ignored. |
 | `F020` | warning | **Issue link malformed.** `kalka_issue:` is not `<scheme>:<issue>`: a plugin scheme, a colon and the issue's key, with no spaces. |
 | `F021` | info | **Issue scheme without a shipped plugin.** `kalka_issue:` names a scheme no plugin shipped with kalka handles; a plugin installed for it may. |
 | `F022` | warning | **Archive time malformed.** `kalka_archived:` is not a UTC time; the blueprint is not treated as archived. |
@@ -456,7 +454,6 @@ The exit code is 0 when there is nothing to fix, 1 for errors, 2 for warnings on
 | `P022` | error | **covers names no such criterion.** A trace step's `covers` names an id that is not a criterion of the document. |
 | `P023` | error | **Inherited invariant redefined.** The document defines an invariant with the id of one it inherits from a plan node above it. |
 | `P030` | warning | **Goal unclaimed.** No child goal and no criterion names the goal with `realizes`. It is reported the same whether the document is a draft or approved. |
-| `P032` | info | **Goal coverage to decide.** With `kalka_breakdown: adopted`, a goal that no child goal or criterion claims: a finding for a person to decide on, not a planning error. |
 
 #### Domain tree (D)
 

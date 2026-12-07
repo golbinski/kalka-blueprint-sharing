@@ -79,8 +79,8 @@ export function HintStrip({ doc }: { doc: Doc }) {
   )
 }
 
-// SeedStrip heads a seed (spec 6.11): where it came from, Promote for
-// its owner, and the backlink offer when the parent missed it.
+// SeedStrip heads a seed (spec 6.11): where it came from (the parent whose
+// budded entry names it), and Promote for its owner.
 function SeedStrip({ doc, reload }: { doc: Doc; reload: () => void }) {
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
@@ -106,8 +106,6 @@ function SeedStrip({ doc, reload }: { doc: Doc; reload: () => void }) {
             <>
               Split off from <a href={docHref(s.parent_rel)}>{s.parent_title || s.parent_rel}</a>.
             </>
-          ) : s.parent ? (
-            <>Split off from a blueprint not in your folder.</>
           ) : (
             <>A seed: an idea kept small until someone takes it up.</>
           )}
@@ -119,14 +117,6 @@ function SeedStrip({ doc, reload }: { doc: Doc; reload: () => void }) {
           </button>
         )}
       </div>
-      {s.backlink_missing && (
-        <div className="hint">
-          <span className="hint-text">Its parent does not link to it yet (kalka could not write the parent's file).</span>
-          <button type="button" className="link" {...act('seed.backlink')} disabled={busy} onClick={() => run(() => api.backlink(doc.rel))}>
-            Link it from its parent
-          </button>
-        </div>
-      )}
       {err && <div className="error-text">{err}</div>}
     </div>
   )

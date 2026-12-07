@@ -20,7 +20,7 @@ interface Kind {
 
 // sectionFor mirrors the daemon's lists: Domains holds the domain
 // documents with a valid name that are not duplicates, in a team only
-// (Personal has no Domains); Seeds holds every kalka_status: seed;
+// (Personal has no Domains); Seeds holds every kalka_kind: seed;
 // Blueprints the rest.
 function sectionFor(k: Kind): Section {
   if (k.domain && !k.duplicate && !k.personal) return 'domains'

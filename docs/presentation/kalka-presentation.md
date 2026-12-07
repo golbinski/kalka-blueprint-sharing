@@ -109,7 +109,7 @@ Drafts stay in **Personal**, on your machine, until you publish.
 
 Plans stay small enough to review in one sitting, and good ideas found along the way aren't lost.
 
-**Speaker notes:** A seed is just a blueprint with `kalka_status: seed` and a link to its parent. It's a lightweight place for "we should also…" that would otherwise either bloat the plan or disappear in a thread.
+**Speaker notes:** A seed is just a document with `kalka_kind: seed`, linked from its parent by a `budded` entry. It's a lightweight place for "we should also…" that would otherwise either bloat the plan or disappear in a thread.
 
 ## 8. Domains: the team's shared language, versioned
 

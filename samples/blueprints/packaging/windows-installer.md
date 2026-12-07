@@ -1,7 +1,6 @@
 ---
 kalka_reference: kalka-blueprint@v2
 kalka_domain: packaging/release@v1
-kalka_status: draft
 repo: golbinski/kalka-blueprint-sharing
 base_sha: 54b089f5733189be0b75fb1704efc8236109de74
 ticket: PKG-12
@@ -10,7 +9,7 @@ labels: [windows, ci]
 
 # The release builds the Windows installer
 
-A blueprint for a second team, `packaging`, to try copying and moving documents between teams. It says `kalka_status: draft`, a label of the team's own, and carries two keys, `ticket` and `labels`, that kalka passes through untouched.
+A blueprint for a second team, `packaging`, to try copying and moving documents between teams. It carries two keys, `ticket` and `labels`, that kalka passes through untouched.
 
 ## Context
 

@@ -130,8 +130,15 @@ func TestNewCommands(t *testing.T) {
 		t.Fatalf("a bad value: %d", code)
 	}
 
-	// The seed commands: bud one, add the backlink (there already: a
-	// file command), promote (through the daemon).
+	// The seed commands: bud one off a team document, add the backlink
+	// (there already: a file command), promote (through the daemon).
+	var pub core.PublishResult
+	code, out, errs = w.kalka("publish", plan, "--team", "lending", "--json")
+	asJSON("publish", out, &pub)
+	if code != 0 {
+		t.Fatalf("publish: %s %s", out, errs)
+	}
+	plan = pub.Path
 	var seed map[string]string
 	code, out, errs = w.kalka("seed", plan, "--title", "Overdue reminders", "-m", "Later.", "--json")
 	asJSON("seed", out, &seed)
@@ -142,13 +149,13 @@ func TestNewCommands(t *testing.T) {
 		Entry string `json:"entry"`
 		Added bool   `json:"added"`
 	}
-	code, out, errs = w.kalka("seed", "backlink", seed["seed"], "--json")
+	code, out, errs = w.kalka("seed", "backlink", seed["seed"], "--parent", plan, "--json")
 	asJSON("backlink", out, &bl)
 	if code != 0 || bl.Added {
 		t.Fatalf("backlink: %d %s %s", code, out, errs)
 	}
 	code, out, errs = w.kalka("promote", seed["seed"], "--json")
-	if code != 0 || !strings.Contains(out, `"status": "draft"`) {
+	if code != 0 || !strings.Contains(out, `"kind": "blueprint"`) {
 		t.Fatalf("promote: %d %s %s", code, out, errs)
 	}
 	if raw, _ := os.ReadFile(seed["seed"]); strings.Contains(string(raw), "kalka_kind: seed") {

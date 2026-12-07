@@ -25,8 +25,10 @@ func TestBud(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The seed: status, one owner, parent, origin, created, a new id.
-	if !seed.IsSeed() || seed.Owner() != "bob@example.org" || seed.OriginDoc() != p.KalkaID() || func() string { _, e, _ := seed.Origin(); return e }() != dev.ID || seed.KalkaID() != sid || sid == p.KalkaID() {
+	// The seed: kind seed, one owner, created, a new id, and no key naming
+	// its parent: the budded entry is its only link.
+	if !seed.IsSeed() || seed.Kind() != KindSeed || seed.Owner() != "bob@example.org" || seed.KalkaID() != sid || sid == p.KalkaID() ||
+		strings.Contains(string(seed.Bytes()), p.KalkaID()) {
 		t.Fatalf("seed:\n%s", seed.Bytes())
 	}
 	if c, ok := seed.Created(); !ok || !c.Equal(at.Add(time.Hour)) {
@@ -53,14 +55,14 @@ func TestBud(t *testing.T) {
 		t.Fatal("budded entry not signed")
 	}
 	// The retry adds nothing when the backlink is there...
-	if e2, err := AddBacklink(again, seed, "bob@example.org", at, signerOf(k)); err != nil || e2 != nil {
+	if e2, err := AddBacklink(again, seed, dev.ID, "bob@example.org", at, signerOf(k)); err != nil || e2 != nil {
 		t.Fatalf("second backlink: %v %v", e2, err)
 	}
 	// ...and the same entry content when it is missing.
 	fresh := mustParse(t, parentDoc)
 	fresh.AddEntry(dev)
 	fresh = mustParse(t, string(fresh.Bytes()))
-	e3, err := AddBacklink(fresh, seed, "bob@example.org", at, signerOf(k))
+	e3, err := AddBacklink(fresh, seed, dev.ID, "bob@example.org", at, signerOf(k))
 	if err != nil || e3 == nil || e3.ReplyTo() != dev.ID || e3.Anchor != "scope" {
 		t.Fatalf("retry: %v %+v", err, e3)
 	}
@@ -73,7 +75,7 @@ func TestBudWithoutOrigin(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, o, _ := seed.Origin(); o != "" || e.Anchor != "" || e.ReplyTo() != "" {
+	if !seed.IsSeed() || e.Anchor != "" || e.ReplyTo() != "" {
 		t.Fatalf("origin set: %+v", e)
 	}
 	if _, _, err := Bud(p, SeedSpec{KalkaID: NewKalkaID(), Owner: "dana@example.org", Title: "x", At: time.Now()}, Signer{}); err == nil {
@@ -87,13 +89,37 @@ func TestBudWithoutOrigin(t *testing.T) {
 func TestPromote(t *testing.T) {
 	p := mustParse(t, parentDoc)
 	seed, _, _ := Bud(p, SeedSpec{KalkaID: NewKalkaID(), Owner: "dana@example.org", Title: "Locker pickup", Problem: "p", At: time.Now()}, Signer{})
-	if err := Promote(seed, "seed"); err == nil {
-		t.Fatal("promoted to seed")
+	if err := Promote(seed); err != nil || seed.IsSeed() || seed.Kind() != KindBlueprint {
+		t.Fatalf("promote: %v %q", err, seed.Kind())
 	}
-	if err := Promote(seed, "draft"); err != nil || seed.IsSeed() || seed.Status() != "draft" {
-		t.Fatalf("promote: %v %q", err, seed.Status())
-	}
-	if err := Promote(seed, "ready"); err == nil {
+	if err := Promote(seed); err == nil {
 		t.Fatal("promoted a non-seed")
+	}
+}
+
+func TestKind(t *testing.T) {
+	for raw, want := range map[string]string{"": KindBlueprint, "blueprint": KindBlueprint, "seed": KindSeed, "domain": KindDomain, "draft": KindBlueprint} {
+		doc := "---\nkalka_owner: dana@example.org\n"
+		if raw != "" {
+			doc += "kalka_kind: " + raw + "\n"
+		}
+		if got := mustParse(t, doc+"---\n# T\n").Kind(); got != want {
+			t.Errorf("kalka_kind %q: %q, want %q", raw, got, want)
+		}
+	}
+}
+
+func TestSeedParent(t *testing.T) {
+	p := mustParse(t, parentDoc)
+	seed, _, err := Bud(p, SeedSpec{KalkaID: NewKalkaID(), Owner: "dana@example.org", Title: "Locker pickup", Problem: "p", At: time.Now()}, Signer{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	other := mustParse(t, "---\nkalka_owner: dana@example.org\n---\n# Other\n")
+	if i := SeedParent(seed.KalkaID(), []*Document{other, nil, p}); i != 2 {
+		t.Fatalf("parent at %d", i)
+	}
+	if i := SeedParent(NewKalkaID(), []*Document{other, p}); i != -1 {
+		t.Fatalf("unknown seed found at %d", i)
 	}
 }

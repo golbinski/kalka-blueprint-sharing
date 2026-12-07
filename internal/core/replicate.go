@@ -244,6 +244,17 @@ func idsDigest(ids []string) string {
 func tombDir(h *held) string  { return filepath.Join(h.dir.Dir, ".kalka", "tombstones") }
 func trashDir(h *held) string { return filepath.Join(h.dir.Dir, ".kalka", "trash") }
 
+// mkTech creates a folder under a team's .kalka/, which gets the hidden
+// attribute on Windows (spec 14): nothing technical lies beside the
+// documents, and a dot-folder alone is not hidden in Explorer.
+func mkTech(dir string) error {
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	_ = fsutil.Hide(filepath.Dir(dir))
+	return nil
+}
+
 // replicaSet lists the team's documents held here: the team documents in
 // its folder (isTeamDoc), the tombstones, and the pending transfers with
 // the stubs of those declined or withdrawn (spec 14, 20.1, 20.6, 20.7).
@@ -951,14 +962,14 @@ func (d *Node) snapshotHead(h *held, path string, doc *bp.Document) {
 // writeTombstone stores a deletion stub and moves the last full copy to
 // the team's trash (spec 20.6).
 func (d *Node) writeTombstone(h *held, stub *bp.Document, live *store.File) error {
-	if err := os.MkdirAll(tombDir(h), 0o755); err != nil {
+	if err := mkTech(tombDir(h)); err != nil {
 		return err
 	}
 	if err := fsutil.WriteAtomic(filepath.Join(tombDir(h), stub.KalkaID()+".md"), stub.Bytes(), nil); err != nil {
 		return err
 	}
 	if live != nil {
-		if err := os.MkdirAll(trashDir(h), 0o755); err != nil {
+		if err := mkTech(trashDir(h)); err != nil {
 			return err
 		}
 		base := strings.TrimSuffix(filepath.Base(live.Path), ".md")

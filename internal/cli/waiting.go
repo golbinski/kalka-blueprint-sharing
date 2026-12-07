@@ -21,7 +21,6 @@ import (
 	"github.com/golbinski/kalka/internal/fsutil"
 	"github.com/golbinski/kalka/internal/name"
 	"github.com/golbinski/kalka/internal/peerjs"
-	"github.com/golbinski/kalka/internal/store"
 )
 
 // cmdTeams is `kalka teams`: the teams held, your role, members and what
@@ -131,16 +130,15 @@ func cmdWaiting(args []string, stdout, stderr io.Writer) int {
 	return exitOK
 }
 
-// cmdPromote is `kalka promote <file> [--status <s>]`: a seed becomes a
-// blueprint (spec 6.11).
+// cmdPromote is `kalka promote <file>`: a seed becomes a blueprint
+// (spec 6.11).
 func cmdPromote(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("promote", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	asJSON := fs.Bool("json", false, "print JSON")
-	status := fs.String("status", "", "the blueprint's status (default draft)")
 	pos, err := parseInterspersed(fs, args)
 	if err != nil || len(pos) != 1 {
-		fmt.Fprintf(stderr, "usage: %s promote <file> [--status <status>] [--json]\n", name.Binary)
+		fmt.Fprintf(stderr, "usage: %s promote <file> [--json]\n", name.Binary)
 		return exitUsage
 	}
 	c, code := daemonFor(*asJSON, stdout, stderr)
@@ -150,38 +148,33 @@ func cmdPromote(args []string, stdout, stderr io.Writer) int {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	path := absPath(pos[0])
-	if err := c.Promote(ctx, path, *status); err != nil {
+	if err := c.Promote(ctx, path); err != nil {
 		return failWith(*asJSON, stdout, stderr, err)
 	}
-	st := *status
-	if st == "" {
-		st = "draft"
-	}
 	if *asJSON {
-		writeJSON(stdout, map[string]string{"promoted": path, "status": st})
+		writeJSON(stdout, map[string]string{"promoted": path, "kind": bp.KindBlueprint})
 		return exitOK
 	}
-	fmt.Fprintf(stdout, "%s is a blueprint now (status %s)\n", pos[0], st)
+	fmt.Fprintf(stdout, "%s is a blueprint now\n", pos[0])
 	return exitOK
 }
 
-// cmdBacklink is `kalka seed backlink <seed>`, a file command: the
-// parent gets the seed's missing budded entry (spec 6.11).
+// cmdBacklink is `kalka seed backlink <seed> --parent <file> [--from
+// <entry>]`, a file command: the parent gets the seed's missing budded
+// entry, the seed's only link to it (spec 6.11).
 func cmdBacklink(args []string, stdout, stderr io.Writer, now func() time.Time) int {
 	fs := flag.NewFlagSet("seed backlink", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	asJSON := fs.Bool("json", false, "print JSON")
+	parentArg := fs.String("parent", "", "the blueprint the seed was split off")
+	from := fs.String("from", "", "the parent entry the seed started from")
 	pos, err := parseInterspersed(fs, args)
-	if err != nil || len(pos) != 1 {
-		fmt.Fprintf(stderr, "usage: %s seed backlink <seed> [--json]\n", name.Binary)
+	if err != nil || len(pos) != 1 || *parentArg == "" {
+		fmt.Fprintf(stderr, "usage: %s seed backlink <seed> --parent <file> [--from <entry>] [--json]\n", name.Binary)
 		return exitUsage
 	}
 	fail := func(err error) int { return failWith(*asJSON, stdout, stderr, fmt.Errorf("seed backlink: %w", err)) }
 	email, sign, err := signerFromConfig()
-	if err != nil {
-		return fail(err)
-	}
-	cfg, err := config.Load()
 	if err != nil {
 		return fail(err)
 	}
@@ -193,31 +186,23 @@ func cmdBacklink(args []string, stdout, stderr io.Writer, now func() time.Time) 
 	if err != nil {
 		return fail(err)
 	}
-	if seed.OriginDoc() == "" {
-		return fail(errors.New("this document is not a seed split off from another (no kalka_origin)"))
-	}
-	st, err := store.Open(cfg.Folder)
-	if err != nil {
-		return fail(err)
+	if !seed.IsSeed() {
+		return fail(errors.New("this document is not a seed"))
 	}
 	var entry *bp.Entry
 	parentPath := ""
 	for attempt := 0; ; attempt++ {
-		pf, err := st.Resolve(seed.OriginDoc())
-		if err == nil && pf == nil {
-			err = errors.New("the parent blueprint is not in the folder")
-		}
+		parentPath = *parentArg
+		cur, err := os.ReadFile(parentPath)
 		if err == nil {
-			parentPath = pf.Path
 			var p *bp.Document
-			if p, err = bp.Parse(pf.Raw); err == nil {
-				if entry, err = bp.AddBacklink(p, seed, email, now(), sign(pf.Path)); err == nil && entry != nil {
-					err = fsutil.WriteAtomic(pf.Path, p.Bytes(), pf.Raw)
+			if p, err = bp.Parse(cur); err == nil {
+				if entry, err = bp.AddBacklink(p, seed, *from, email, now(), sign(parentPath)); err == nil && entry != nil {
+					err = fsutil.WriteAtomic(parentPath, p.Bytes(), cur)
 				}
 			}
 		}
 		if errors.Is(err, fsutil.ErrChanged) && attempt < 3 {
-			st.Forget(parentPath)
 			continue
 		}
 		if err != nil {

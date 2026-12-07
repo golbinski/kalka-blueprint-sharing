@@ -135,6 +135,9 @@ func (d *Node) joinProblem(iv teamlog.Invite) *Error {
 	if !bp.SameEmail(iv.Email, d.self.Email) {
 		return &Error{Kind: KindInviteEmail, Msg: fmt.Sprintf("this invite is for %s, you are %s", iv.Email, d.self.Email)}
 	}
+	if e := d.teamNameTaken(iv.TeamName, iv.Team); e != nil {
+		return e
+	}
 	if t, ok := d.teamByHash(iv.Team); ok {
 		if st, _, _, _, err := d.load(t); err == nil {
 			if m, ok := memberOf(st, d.self.Email); ok && m.PubKey == teamlog.EncodeKey(d.pub) {
@@ -470,6 +473,9 @@ func (d *Node) acceptJoinLog(iv teamlog.Invite, m syncproto.TeamLog) error {
 	defer d.teams.mu.Unlock()
 	t, ok := d.teamByHash(iv.Team)
 	if !ok {
+		if e := d.teamNameTaken(iv.TeamName, iv.Team); e != nil {
+			return e
+		}
 		t = d.newTeamDir(iv.TeamName, iv.Team)
 	}
 	if _, err := teamlog.AppendFile(t.Log, ops); err != nil {

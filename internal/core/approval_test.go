@@ -227,7 +227,7 @@ func TestApproveScope(t *testing.T) {
 		t.Fatalf("context %v %s", err, c.Markdown())
 	}
 
-	courier.write("idea.md", "---\nkalka_status: seed\n---\n# An idea\n\n## Problem\n\nx\n")
+	courier.write("idea.md", "---\nkalka_kind: seed\n---\n# An idea\n\n## Problem\n\nx\n")
 	waitIndexed(t, courier, 3)
 	courier.share("idea.md")
 	if _, err := courier.d.Approve(courier.path("idea.md"), "", nil); KindOf(err) != KindNoApproval {
@@ -238,13 +238,6 @@ func TestApproveScope(t *testing.T) {
 	courier.share("lockers-domain.md")
 	if _, err := courier.d.Approve(courier.path("lockers-domain.md"), "", nil); KindOf(err) != KindNoApproval {
 		t.Fatalf("domain: %v", err)
-	}
-	// kalka_status: closed is a label: a draft.
-	courier.write("old.md", "---\nkalka_status: closed\n---\n# Old\n")
-	waitIndexed(t, courier, 5)
-	oid := courier.share("old.md")
-	if got := approvalText(t, courier, oid); got != "draft" {
-		t.Fatalf("closed: %q", got)
 	}
 }
 

@@ -165,8 +165,9 @@ func TestCopyAccepted(t *testing.T) {
 	if jd == nil {
 		t.Fatal("jan did not install the document")
 	}
-	if jd.Owner() != x.jan.email || jd.CopiedFrom() != "parcel-ops/"+src || jd.Team() != "library-desk" {
-		t.Fatalf("frontmatter: owner %s, copied-from %s, team %s", jd.Owner(), jd.CopiedFrom(), jd.Team())
+	// No key names the source: a copy is a new document.
+	if jd.Owner() != x.jan.email || jd.Team() != "library-desk" || strings.Contains(string(jd.Bytes()), "_copied_from") {
+		t.Fatalf("frontmatter: owner %s, team %s\n%s", jd.Owner(), jd.Team(), jd.Bytes())
 	}
 	if l := x.jan.headIn(t, x.lib, r.ID); l.Release.Version != 1 || l.Entry.Author != x.jan.email {
 		t.Fatalf("version 1: %+v", l.Release)
@@ -273,11 +274,14 @@ func TestMoveAccepted(t *testing.T) {
 	if tombstoneOf(t, x.marek, x.ops, src) == nil {
 		t.Fatal("marek has no tombstone")
 	}
-	// Ewa holds the destination copy, through which a link to the source
-	// still resolves.
+	// Ewa holds the destination copy, under its new id only: a link to
+	// the source id shows "not held".
 	roundIn(t, x.jan, x.ewa, x.lib)
-	if f, err := x.ewa.d.Store.Resolve(src); err != nil || f == nil || f.Doc.KalkaID() != r.ID {
-		t.Fatalf("the source id does not resolve to the moved document: %v %v", f, err)
+	if f, err := x.ewa.d.Store.Find(src); err != nil || f != nil {
+		t.Fatalf("the source id resolves: %v %v", f, err)
+	}
+	if f, err := x.ewa.d.Store.Find(r.ID); err != nil || f == nil {
+		t.Fatalf("the moved document is not held: %v", err)
 	}
 }
 
@@ -665,7 +669,7 @@ func TestMoveThereAndBack(t *testing.T) {
 	}
 	waitFor(t, "the second tombstone", func() bool { return tombstoneOf(t, x.ewa, x.lib, there.ID) != nil })
 	p, doc := x.ewa.fileIn(t, x.ops, back.ID)
-	if p == "" || doc.MovedFrom() != "library-desk/"+there.ID || v.Status != TransferAccepted {
+	if p == "" || doc.KalkaID() != back.ID || v.Status != TransferAccepted {
 		t.Fatalf("back home: %q %+v", p, v)
 	}
 	// Its history: the comment made in parcel-ops, attested twice over.
@@ -684,7 +688,8 @@ func TestMoveThereAndBack(t *testing.T) {
 	}
 }
 
-// A seed's parent resolves to a moved document.
+// A seed's parent is found after the parent moved: the budded entry
+// travels with it, so the seed links to the moved document's new id.
 func TestSeedParentAfterMove(t *testing.T) {
 	x := twoTeams(t)
 	src, path := x.lockersIn(t)
@@ -708,7 +713,7 @@ func TestSeedParentAfterMove(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if v.Seed == nil || v.Seed.Parent != src || v.Seed.ParentTitle == "" || !strings.HasPrefix(v.Seed.ParentRel, "library-desk") {
+	if v.Seed == nil || v.Seed.Parent != m.ID || v.Seed.Parent == src || v.Seed.ParentTitle == "" || !strings.HasPrefix(v.Seed.ParentRel, "library-desk") {
 		t.Fatalf("seed %+v", v.Seed)
 	}
 }

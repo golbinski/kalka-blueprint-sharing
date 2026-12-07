@@ -29,9 +29,8 @@ type PlanView struct {
 	Cycle   bool    `json:"cycle,omitempty"`
 	// Goals is the goal tree with computed states; Children the documents
 	// naming this one as their parent.
-	Goals     []check.GoalNode `json:"goals"`
-	Children  []Crumb          `json:"children"`
-	Breakdown string           `json:"breakdown,omitempty"`
+	Goals    []check.GoalNode `json:"goals"`
+	Children []Crumb          `json:"children"`
 }
 
 // storeDocs serves the plan graph to the checker from the documents held
@@ -117,7 +116,7 @@ func (d *Node) planView(at string, doc *bp.Document) *PlanView {
 	if doc.PlanParent() == "" && len(doc.Goals()) == 0 && len(kids) == 0 {
 		return nil
 	}
-	v := &PlanView{Path: []Crumb{}, Children: []Crumb{}, Breakdown: doc.Breakdown()}
+	v := &PlanView{Path: []Crumb{}, Children: []Crumb{}}
 	path, missing, cycle := check.PlanPath(doc, docs)
 	for _, p := range path {
 		v.Path = append(v.Path, d.crumb(p))

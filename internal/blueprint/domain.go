@@ -16,8 +16,20 @@ const (
 	KeyDomain  = name.Product + "_domain"
 	KeyVersion = name.Product + "_version"
 
-	KindDomain = "domain"
+	KindBlueprint = "blueprint"
+	KindSeed      = "seed"
+	KindDomain    = "domain"
 )
+
+// Kind is kalka_kind: blueprint, seed or domain. A document without the
+// key, or with a value kalka doesn't know, is a blueprint (spec 6.2).
+func (d *Document) Kind() string {
+	switch v := d.get(KeyKind); v {
+	case KindSeed, KindDomain:
+		return v
+	}
+	return KindBlueprint
+}
 
 var (
 	// A domain name is a path in the domain tree: segments joined by dots

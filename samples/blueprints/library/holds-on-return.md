@@ -4,7 +4,6 @@ kalka_owner: ewa@example.org
 kalka_team: team-lending
 kalka_issue: jira:DEV-100
 kalka_domain: team-lending/library.reservations@v1
-kalka_breakdown: decomposed
 ---
 
 # Holds and notification on return

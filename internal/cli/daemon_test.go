@@ -273,7 +273,7 @@ func TestCLIClasses(t *testing.T) {
 	}
 	w := newCLIWorld(t)
 	plan := filepath.Join(w.folder, "plan.md")
-	if err := os.WriteFile(plan, []byte(doc), 0o644); err != nil {
+	if err := os.WriteFile(plan, []byte("---\nkalka_id: 6f1c2b9e-4d7a-4c3e-9b1a-2e5f8c7d6a40\nkalka_owner: alice@corp.com\nkalka_team: lending\n---\n"+doc), 0o644); err != nil {
 		t.Fatal(err)
 	}
 

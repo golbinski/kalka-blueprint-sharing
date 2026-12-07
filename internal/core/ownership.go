@@ -8,7 +8,6 @@ import (
 	"context"
 	"fmt"
 	"github.com/golbinski/kalka/internal/addr"
-	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -298,7 +297,7 @@ func (d *Node) keepDisplaced(h *held, live *bp.Document, merged *bp.Document, pa
 			return "" // a released plan: nothing is lost
 		}
 	}
-	if err := os.MkdirAll(trashDir(h), 0o755); err != nil {
+	if err := mkTech(trashDir(h)); err != nil {
 		d.logf("displaced copy of %s: %v", path, err)
 		return ""
 	}

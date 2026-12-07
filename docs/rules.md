@@ -18,8 +18,6 @@ Every diagnostic of `kalka check` and of the app has one of these ids (specifica
 | `F012` | error | **Domain named parent.** A domain document is named `parent`, the reserved name of the parent plan node in references. |
 | `F013` | warning | **Domain parent malformed.** A domain document's `kalka_parent:` is not `<team>/<domain>@v<N>`; it is ignored. |
 | `F014` | warning | **Parent plan node malformed.** `kalka_parent:` of a document that is not a domain document is not a `kalka_id`; it is ignored. |
-| `F015` | warning | **Seed origin malformed.** `kalka_origin:` is not `<kalka_id>` or `<kalka_id>#<entry id>`; it is ignored. |
-| `F016` | warning | **Breakdown not known.** `kalka_breakdown:` is not `decomposed` or `adopted`; it is ignored. |
 | `F020` | warning | **Issue link malformed.** `kalka_issue:` is not `<scheme>:<issue>`: a plugin scheme, a colon and the issue's key, with no spaces. |
 | `F021` | info | **Issue scheme without a shipped plugin.** `kalka_issue:` names a scheme no plugin shipped with kalka handles; a plugin installed for it may. |
 | `F022` | warning | **Archive time malformed.** `kalka_archived:` is not a UTC time; the blueprint is not treated as archived. |
@@ -136,7 +134,6 @@ Every diagnostic of `kalka check` and of the app has one of these ids (specifica
 | `P022` | error | **covers names no such criterion.** A trace step's `covers` names an id that is not a criterion of the document. |
 | `P023` | error | **Inherited invariant redefined.** The document defines an invariant with the id of one it inherits from a plan node above it. |
 | `P030` | warning | **Goal unclaimed.** No child goal and no criterion names the goal with `realizes`. It is reported the same whether the document is a draft or approved. |
-| `P032` | info | **Goal coverage to decide.** With `kalka_breakdown: adopted`, a goal that no child goal or criterion claims: a finding for a person to decide on, not a planning error. |
 
 ## Domain tree (D)
 

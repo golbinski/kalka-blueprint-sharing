@@ -89,7 +89,7 @@ kalka does **not** track implementation progress. Progress lives where it alread
 | Transfer | A copy or move of a document into another team, accepted there by a team owner (20.7). |
 | Attested entry | An entry brought in by a transfer: vouched for by the person who started it and the owner who accepted it, not verified against the destination's log (20.7). |
 | Waiting item | Something only the local user can move forward, counted per team (11.3). |
-| Seed | A blueprint with `kalka_status: seed`: an idea split off from a growing blueprint (6.11). |
+| Seed | A document with `kalka_kind: seed`: an idea split off from a growing team document (6.11). |
 | Domain document | A team document with `kalka_kind: domain` holding a team's shared language (6.12). |
 | Rendezvous | The signaling server (PeerJS protocol) that lets two peers find each other. |
 | Key ID | The peer ID a daemon registers at the rendezvous, derived from its public key (9.2). |
@@ -216,17 +216,12 @@ Moved the weight check into the intake handler because …
 | `kalka_id` | UUID v4 | Identity of the document | On publish, seed creation, or transfer (20.7) |
 | `kalka_owner` | email, compared in its canonical form (ASCII lower case) | The one owner (7.1) | On publish if absent; on handoff; when a new owner releases after a reassignment or an accepted transfer |
 | `kalka_team` | team name (19.2) | The team the document belongs to (20.1) | On publish; on a transfer |
-| `kalka_status` | `[a-z][a-z0-9-]*` | `seed` marks a seed (6.11); any other value, `closed` included, is a label | On seed creation; on promotion |
 | `kalka_parent` | on a blueprint: the parent plan node's `kalka_id`; on a domain document: `<team>/<domain>@v<N>` | The parent in the plan tree (6.18), or the parent domain node's pinned version (6.12) | Never; the author writes it |
-| `kalka_breakdown` | `decomposed` or `adopted` | How a plan node's children came about: split in kalka, or adopted from outside it (6.18) | Never |
-| `kalka_origin` | `<kalka_id>[#<entry id>]` | Where a seed was split off: the document, and the entry that triggered it (6.11) | On seed creation |
 | `kalka_created` | RFC 3339 UTC | When a seed was created | On seed creation |
-| `kalka_copied_from` | `<team name>/<kalka_id>` | The source of a copy (20.7) | On a copy |
-| `kalka_moved_from` | `<team name>/<kalka_id>` | The source of a move (20.7) | On a move |
 | `kalka_moved_to` | `<team name>/<kalka_id>` | Where a moved document went; only on its tombstone stub (20.6) | On the move's tombstone |
-| `kalka_kind` | `domain` | A domain document (6.12) | Never; the author writes it |
+| `kalka_kind` | `blueprint`, `seed` or `domain` | The document's kind. Absent, or a value kalka doesn't know, means `blueprint`. A seed becomes a blueprint by promotion, the only kind change (6.11) | On seed creation; on promotion; a domain's author writes `domain` |
 | `kalka_domain` | on a domain document: a dotted name, each segment `[a-z0-9][a-z0-9-]*`, such as `library.reservations`; on any other document: `<team>/<domain>@v<N>`, or a list of them `[a, b]` | The domain node's name, or the domain node versions the document rests on (6.12) | Never |
-| `kalka_version` | positive integer | A domain document's released version | On release (6.12) |
+| `kalka_version` | positive integer | The document's released version, on every kind | On release (6.12, 20.4) |
 | `kalka_reference` | `kalka-blueprint@v<N>` | Opts the document into hints (6.13) | Never |
 | `kalka_issue` | `<scheme>:<payload>`, a plugin reference (10.1) of at most 200 characters, such as `jira:DEV-123` | The one issue the blueprint addresses (10.5) | Never; the author writes it |
 | `kalka_archived` | RFC 3339 UTC | Archived since then: lists hide it unless asked (10.5) | On *Archive*; removed on *Unarchive* |
@@ -387,24 +382,25 @@ Fenced blocks with the info string `mermaid` are rendered as diagrams by a bundl
 
 ### 6.11 Seeds
 
-A *seed* is a blueprint with `kalka_status: seed`: an idea split off from a blueprint whose scope is growing, kept small until someone takes it up. There is no new document type. Everything that holds for a blueprint holds for a seed: one `owner`, append-only entries, releases, handoff and reassignment as usual.
+A *seed* is a document with `kalka_kind: seed`: an idea split off from a team document whose scope is growing, kept small until someone takes it up. Everything that holds for a blueprint holds for a seed: one `owner`, append-only entries, releases, handoff and reassignment as usual.
 
-- Optional keys: `kalka_origin: <kalka_id>[#<entry id>]`, the document it was split from and the entry that triggered it, usually a deviation; `kalka_created` (6.2). A seed's origin is not a place in the plan tree: `kalka_parent` (6.18) is left for the author to set when the seed becomes a plan of its own.
+- Seeds are split off **team documents only**: Personal holds no identity, so a Personal document is published first (`not-shared` otherwise).
+- Keys: `kalka_kind: seed` and `kalka_created` (6.2). No key names where it came from: the parent's signed `budded` entry is the seed's only link to it, found by looking for the budded entry that names the seed. A seed's origin is not a place in the plan tree: `kalka_parent` (6.18) is set when the seed becomes a plan of its own.
 - Body: an H1 title, `## Problem` and `## Why it was split off`. `kalka` writes exactly this when it creates a seed, from the text the user typed. This is the one document `kalka` assembles.
 
 **Budding.** From any blueprint a member holds, as owner or not, *Split off a seed…* (UI) or `kalka seed` (CLI) does the following:
 
-1. If the parent has no `kalka_id`, it gets one first.
-2. The seed file is written, with a fresh `kalka_id`, `kalka_owner:` the budding user, `kalka_status: seed`, `kalka_origin` (with `#<entry id>` when started from an entry), and `kalka_created`.
+1. A parent that is not a team document is refused (`not-shared`).
+2. The seed file is written, with a fresh `kalka_id`, `kalka_owner:` the budding user, `kalka_kind: seed` and `kalka_created`.
 3. A signed `budded` entry is appended to the parent, anchored like the entry it came from, with `re: <origin id>` when there is one. Body: the line `budded: <seed kalka_id>`, then the seed's title.
-4. If step 3 fails, the UI offers "add the backlink" (`kalka seed backlink`) and never creates a second seed.
-5. The seed is written in the parent's directory, named after its title. A seed of a team document is published to the same team at once (its first release); a seed of a Personal document stays in Personal.
+4. If step 3 fails, the UI offers "add the backlink" and `kalka seed backlink <seed> --parent <file> [--from <entry>]` does it; neither ever creates a second seed. The parent is named, since the budded entry is the only link.
+5. The seed is written in the parent's directory, named after its title, and published to the parent's team at once (its first release).
 
 The parent's frontmatter and body are not touched. The backlink reaches the parent's owner through replication, like any entry.
 
-**Pre-backlog.** A view, *Seeds* in the app, per team and for Personal, of every seed held there: title, owner, where it was split off (linked when held, also after the parent was moved, through `moved-from`), and last activity: the later of `created` and the newest entry.
+**Pre-backlog.** A view, *Seeds* in the app, per team and for Personal, of every seed held there: title, owner, where it was split off (the held document whose budded entry names it, linked), and last activity: the later of `created` and the newest entry.
 
-**Promotion.** The owner (in Personal, the local user, as for any document there: 7.1) changes `status` to another value, typically `draft`: *Promote* in the UI or `kalka promote`, which for a team document also releases the change. A team owner promotes someone else's seed by taking it over first (19.6). A non-owner's edit of `status` is a stray plan edit and does not travel (20.4).
+**Promotion.** The owner turns the seed into a blueprint: `kalka_kind` changes from `seed` to `blueprint`, *Promote* in the UI or `kalka promote`, which also releases the change. A team owner promotes someone else's seed by taking it over first (19.6). A non-owner's edit of `kalka_kind` is a stray plan edit and does not travel (20.4).
 
 ### 6.12 Domain documents
 
@@ -600,7 +596,7 @@ Plans form a tree: a *plan node* (an epic, say) holds goals and invariants; the 
 
   A goal at a middle level realizes goals of its own parent, `realizes parent#G1` (`P004` for any other form); a criterion realizes a goal of its parent or of its own document. A criterion's steps are given, then when, then then (`P002`); one with no `then` is `P003`. An id twice is `P001`. A goal of the grandparent, named as if it were the parent's, is `P020`, and the message names the goal of the parent to realize instead.
 - **States are computed, never written.** A goal is *unclaimed* when nothing realizes it, and *claimed* when a child goal or a criterion does. Criteria carry no state of their own: kalka does not record whether anything is implemented.
-- **Coverage.** An unclaimed goal is a warning (`P030`), whether its document is a draft or approved. `kalka_breakdown: adopted` says the children came from outside kalka (the stories existed before the epic was written here): coverage is then a finding to decide on (`P032`, information). `kalka_breakdown: decomposed` says the split was made in kalka.
+- **Coverage.** An unclaimed goal is a warning (`P030`), whether its document is a draft or approved. Warnings never block, so a deliberate gap costs nothing beyond the visible line. The hierarchy comes from `kalka_parent` alone; no key says how the children came about.
 - **Inherited invariants.** The invariants of every plan node above a document hold in it. It may add its own; it may not loosen or remove an inherited one, so reusing an inherited id for an invariant of its own is `P023`. It names an inherited invariant with `affects parent#<id>` and `guards parent#<id>`, which resolve on the whole plan path (`I020` when none has it).
 - **One chain.** A business step names the criterion it demonstrates with `covers` (6.10; `P022` for a name that is not a criterion of the document). The chain then runs from the epic's goal through the criterion and the business steps to code with a `ref`.
 - **Context for agents.** `kalka context <file>` (12.1), and *Context for an agent* in the document view, print what the focus document's work needs from its lens, how current each part is, and what is missing. It is what an agent reads before working on the document. Items are selected after the lens, from typed blocks and frontmatter only, never from what prose means:
@@ -928,7 +924,7 @@ The newest `exported` entry for the issue gives the next export's `previous`, so
 
 **Export after approval.** Export stays optional. After a successful approval in the app, when the document has `kalka_issue` and an installed plugin declares `export`, the dialog asks *Attach approved v3 to DEV-123?* (*Attach* / *Not now*); *Attach* runs the export on the approved version. Without an issue or a plugin the question is not asked, and the approval is complete on its own. A failed export leaves the approval as it is. `kalka approve` never exports: `kalka export` is the separate step.
 
-**Archive.** For a plan that was abandoned or superseded; an approved plan stays listed, also once implemented (6.8), and kalka does not offer *Archive* after an export. Archiving writes `kalka_archived: <time>` into the frontmatter, a plan edit, so only the owner archives, and for a team document it is released at once as the next version; a team owner takes the document over first (7.4). It is refused while the plan has unreleased edits, which would otherwise ride along. *Unarchive* removes the key the same way. `kalka_status` is left alone, so an archived seed is still a seed. Archiving changes only frontmatter, so it keeps an approval. An archived document keeps replicating and can be opened, commented and exported; the lists and the rail hide it unless *Show archived* is on.
+**Archive.** For a plan that was abandoned or superseded; an approved plan stays listed, also once implemented (6.8), and kalka does not offer *Archive* after an export. Archiving writes `kalka_archived: <time>` into the frontmatter, a plan edit, so only the owner archives, and for a team document it is released at once as the next version; a team owner takes the document over first (7.4). It is refused while the plan has unreleased edits, which would otherwise ride along. *Unarchive* removes the key the same way. `kalka_kind` is left alone, so an archived seed is still a seed. Archiving changes only frontmatter, so it keeps an approval. An archived document keeps replicating and can be opened, commented and exported; the lists and the rail hide it unless *Show archived* is on.
 
 **`kalka-plugin-jira`.** A separate binary shipped beside `kalka` and `kalka-plugin-gh`, for Jira Cloud (REST API v3, an email and an API token) and Jira Data Center (REST API v2, a personal access token). It is set up in Settings, *Plugins*, or with `kalka plugin set jira` (10.6): a form of the flavor, the site, the email (Cloud) and the token, checked against the site before anything is stored. It keeps the site and email in its own `config.json` and stores the token in the system's credential store (macOS Keychain, Windows Credential Manager, the Secret Service through `secret-tool`), or, where there is none, in the plugin's own `config.json`, readable by the user only; Settings says which. Credentials are never in a blueprint and never in kalka's configuration. A stored token is sent only to the site and flavor it was stored for: changing either needs the token again. One site per user. Keys are validated as `[A-Z][A-Z0-9_]+-<number>` and sent as API parameters, never through a shell. Metadata is read in batches (one JQL search per 100 keys); parents follow the `parent` field up to 5 levels, so levels above Epic come from the site's hierarchy (Jira Cloud plans or premium hierarchy levels); on Data Center only sub-tasks have a parent. Rate limits (429, 503 with `Retry-After`) are waited out within the request's time, then reported. The comment is written in Atlassian Document Format on Cloud and as Markdown text on Data Center. [`docs/jira.md`](docs/jira.md) has the setup.
 
@@ -986,7 +982,7 @@ Every view below except Needs you shows the selected scope. In Personal the Team
 
 **Top bar, document bar and rail.** The top bar is the same on every screen, a `<nav>` named "Sections": the team switcher, *Needs you*, *Blueprints*, *Seeds*, *Domains* and *Team* (the last two not in Personal), the sync state and *Settings*. While a document is open, the section it belongs to stays highlighted. Under it, only in the document, trace and graph views, the document bar (`<nav>` "Document") holds a breadcrumb, the section's name linking to its list, then the plan nodes from the root to the document's parent (6.18), each by its issue key and title and linked when held here ("parent not here" when it is not), then the document's title after its issue key, and on the right the tabs *Document*, *Trace* and *Graph* (*Trace* is shown disabled for a document with no trace blocks). A blueprint with `kalka_issue` shows its issue after the breadcrumb (10.5): a chip with the key, the title and the status, linked to the issue, with "as of <time>" when the tracker could not be reached, and before it the parent chain as a small breadcrumb of keys; without a plugin, or without access, the raw key only. Where the plugin can export, *Export…* sits left of the tabs, disabled with the reason when you cannot export (not released, unreleased edits, not the owner). It confirms what will be sent and says whether that version is approved (6.18). Both bars stay at the top as the page scrolls.
 
-Which section a document belongs to is one rule, `sectionOf`, used for the highlight, the breadcrumb, the rail and the lists themselves, so a document is highlighted in the section whose list holds it: a domain document with a valid `kalka_domain:` that is not a duplicate is in *Domains*, in a team (Personal has no Domains, so there it is in *Blueprints*); a seed (`kalka_status: seed`) is in *Seeds*; anything else is in *Blueprints*. A duplicate domain document stays in *Blueprints*, where the duplicate is flagged.
+Which section a document belongs to is one rule, `sectionOf`, used for the highlight, the breadcrumb, the rail and the lists themselves, so a document is highlighted in the section whose list holds it: a domain document with a valid `kalka_domain:` that is not a duplicate is in *Domains*, in a team (Personal has no Domains, so there it is in *Blueprints*); a seed (`kalka_kind: seed`) is in *Seeds*; anything else is in *Blueprints*. A duplicate domain document stays in *Blueprints*, where the duplicate is flagged.
 
 Left of the document, the **document rail** (`<nav>` "<section> in <scope>") lists the documents of the open document's section, the same set and order as that section's list, each by title with a dot when it needs you (comments by others not seen yet, or a waiting item; 11.3, 11.4); the open one is marked as the current page and kept scrolled into view. The rail follows the section list's grouping, with a header per group, and leaves out archived documents unless the list shows them (the open document is always listed). A row opens that document in the same view where it has one: from a trace, its first trace, else its document; from the document or its map, its document. A « / » button collapses the rail to a thin strip, and the choice is remembered in the page's storage (open when storage is unavailable). On a window narrower than 1000 px the rail starts collapsed, and opening it there is not remembered. The rail takes its own column and never covers the document; below 1340 px, while it is open, the section outline gives way to it. The list pages stay as they are: the rail is their compact form. Focus moves through the top bar, the document bar, the rail, then the document.
 
@@ -1089,8 +1085,8 @@ Team commands take `--team <name or hash>`; with exactly one team it may be omit
 | `kalka delete <file>` | daemon | Delete a team document for the team (20.6). | Review More *Delete for the team…*, *Take over and delete…* |
 | `kalka comment <file> [--anchor <slug>] [--kind deviation] [--re <id>]` | file | Append an entry; body from `-m` or stdin. Author is the configured email. | Review comment, deviation, reply |
 | `kalka seed <parent> --title <t> [--from <entry id>] [-m <text>] [--why <text>]` | file | Bud a seed (6.11). | Review More *Split off a seed…*, a deviation's *Split off a seed* |
-| `kalka seed backlink <seed>` | file | Add a missing `budded` entry to the seed's parent. | Review *Link it from its parent* |
-| `kalka promote <file> [--status <s>]` | daemon | Change a seed's `status` (default `draft`). | Seeds, Review *Turn into a blueprint* |
+| `kalka seed backlink <seed> --parent <file> [--from <entry>]` | file | Add a missing `budded` entry to the seed's parent. | Split off a seed *Link it from its parent* |
+| `kalka promote <file>` | daemon | Turn a seed into a blueprint (`kalka_kind`). | Seeds, Review *Turn into a blueprint* |
 | `kalka approve <file> [-m <note>] [--incorporates <id>,...]` | daemon | The owner approves the plan (6.18): unreleased edits are released first, then an `approved` entry cites the latest release; `changed: false` when it is approved already. A team owner takes it over first. It never exports. | Review *Approve vN…*, *Take over and approve…* |
 | `kalka context <file> [--full \| --term <name>] [--json] [--domain <path>]` | view | What the document's work needs, for an agent (6.18): the authority note; the focus with its state and open items; what is not here, who else claims the parent's goals, the parent's unclaimed goals; the goals the focus realizes up to the root; the invariants of both paths; the terms used, and the names of those left out. `--full` prints everything on the paths; `--term` one term with its narrowings. Reads files as `check` does. | Review More *Context for an agent*, with *Full* |
 | `kalka graph <file> [--json] [--domain <path>]` | view | The lens of the document (6.18) as a graph: cards for the plan path, the domain path and the children, with their approval states, their items, the edges between them, and the open items in the documents read. The same files give the same output, byte for byte; no tracker status is in it. Reads files as `check` does. | The Graph tab of the document bar |
@@ -1150,6 +1146,7 @@ With `--json`, a failure is `{"error": "...", "kind": "..."}` on stdout (with `"
 | `not-team-owner` | Only a team owner may do this. |
 | `not-owner` | Only the document's owner may do this; a team owner reassigns first (7.4). |
 | `last-owner` | The change would leave the team without an owner. |
+| `team-name-taken` | You already hold a team of that name; a member holds one team of a name (19.2). |
 | `in-personal` | The document is in Personal; publish it first. |
 | `not-shared` | The file lies in a team folder but is not a team document. |
 | `disputed` | Ownership is disputed; a team owner reassigns first. |
@@ -1260,8 +1257,9 @@ One local API, used by the web UI (in the desktop window or a browser tab), the 
 - **Location decides scope.** A document belongs to the team whose folder it lies in (at any depth below it), or to Personal. Files directly in `<folder>/` count as Personal too, so "drop a file in the folder" keeps working. `setup` creates `personal/`.
 - **A team document** lies in the team's folder, has `kalka_team:` naming that team, and has a valid release; or is a valid pending transfer in `.kalka/incoming/`. Only such files replicate (20.1). One function decides this.
 - **Mismatches are shown, never replicated:** a file in a team folder without that `kalka_team:` or without a release is "not shared"; a file in Personal with `kalka_team:` shows "has `kalka_team:` but lies in Personal".
-- `personal` is a reserved team name. Two teams with one name: the second folder held gets a suffix (`-2`), and the switcher shows a short hash.
-- Within its team folder a user may move a file into subfolders; documents are found by `kalka_id` within their scope, never by path. The store also indexes `moved-from` and `copied-from`, so links to a document's former id still resolve.
+- `personal` is a reserved team name. A member holds at most one team of a name (19.2), so a team's folder is `<folder>/<name>`, with no suffix.
+- Within its team folder a user may move a file into subfolders; documents are found by `kalka_id` within their scope, never by path. A copy or a move gets a new id (20.7), and links to the old id show "not held".
+- Everything technical lies under `<team>/.kalka/` (`tombstones/`, `incoming/`, `trash/`), which kalka gives the hidden attribute on Windows, where a dot-folder is not hidden in Explorer.
 - Watch `folder` recursively for `*.md`; ignore domain snapshots `*@v<N>.md` (6.12), dotfiles and dot-directories (so `.kalka/` is never indexed). Debounce events (≈300 ms); editors save by rename.
 - Writes are atomic: temp file in the same directory, then rename; on Windows retry briefly on sharing violations (editors and antivirus hold files open).
 - Before writing, re-read the file; if it changed since it was read for this operation, redo the merge against the new content.
@@ -1394,7 +1392,7 @@ Decisions taken where the design left a choice, with the reason.
 22. **The email stays a setup setting.** It is bound to the key in the team logs, so changing it means teammates must invite you again; the folder is where the data is. Both change with `kalka setup`, not live.
 23. **Open invites are not rewritten.** An invite carries the rendezvous of its inviter (19.7), so after a switch the open ones name the old server and the join check refuses them (`rendezvous-mismatch`); the owner creates new ones. A join still in progress waits for an owner who may still be on the old server and completes once they move too.
 
-24. **Archive is its own key.** `kalka_archived: <time>` leaves `kalka_status` alone, so unarchiving a seed gives back a seed, and the time says when. It is a plan edit, released by the owner like any other, so it replicates and is signed; a team owner takes the document over first (7.4), as for any release. It is refused over unreleased edits, which would otherwise be released unseen.
+24. **Archive is its own key.** `kalka_archived: <time>` leaves `kalka_kind` alone, so unarchiving a seed gives back a seed, and the time says when. It is a plan edit, released by the owner like any other, so it replicates and is signed; a team owner takes the document over first (7.4), as for any release. It is refused over unreleased edits, which would otherwise be released unseen.
 25. **Export needs no take-over.** It appends an entry and leaves the plan alone, so a team owner exports a document someone else owns as is; the entry names who exported.
 26. **"Unknown scheme" is a fixed list.** `F021` compares the scheme with the plugins kalka ships (`jira`), not with what is installed, so `kalka check` gives the same answer on every machine.
 27. **Accepted deviations are those a release took up.** The summary lists the deviation entries named in a valid release's `incorporates` (6.12), since that is the one place the plan's owner said a deviation was accepted.
@@ -1417,7 +1415,7 @@ Decisions taken where the design left a choice, with the reason.
 43. **Tracker status never enters CLI output.** It is the reader's (principle 9): shown in the app from the reader's cache, through the API, never in `kalka graph --json` or `kalka context`, so their output depends on the files alone and stays byte-for-byte deterministic.
 44. **Each document is approved on its own.** Approving a plan node says nothing about its children: no cascade, no roll-up, no "epic fully approved". Anything derived across documents would be progress tracking by another name.
 45. **Comments after approval get no special treatment.** The approval line in the version history places them in time, and the "on vN" badge covers the rest. A special marker would imply someone must act on it, which fails the feature test (principle 11).
-46. **No delivered states.** kalka records no delivery: there is no close step, no *ready* or *delivered* state, and `kalka_status: closed` is an ordinary label. A status someone must keep current fails principle 11; progress lives in the tracker, git and CI.
+46. **No delivered states.** kalka records no delivery: there is no close step and no *ready* or *delivered* state. A status someone must keep current fails principle 11; progress lives in the tracker, git and CI.
 47. **The context is focused.** `kalka context` prints only what the focus's work needs and names what it left out, so an agent can ask (`--term`) instead of guessing; `--full` keeps the whole paths. Context that repeats what the document or the repository already says costs an agent more than it helps, specifications that go stale mislead agents that trust them, and agents rarely notice what is missing: so the output adds nothing the focus says, says how current each part is, and names its gaps. Selection uses typed blocks and frontmatter only, and one matcher (`TermUses`).
 48. **Siblings are named, never quoted.** A sibling that claims the same goal of the parent is listed with its state, so the boundaries of the work are visible; its content stays out, so a change to its body changes nothing in the context, and the lens and the Graph stay as they are.
 
@@ -1461,7 +1459,7 @@ Every operation is a team owner's; members sign entries and releases in document
 
 ### 19.2 Team identity
 
-A team's identity is the hash of its `create-team` operation. Its name is a label: `[a-z0-9][a-z0-9-]*`, used in file names and in `kalka_domain:` references. Two different teams with the same name can exist; the second one held locally gets a suffix on its folder, and a reference to that name is shown as ambiguous. A member's identity within a team is the pair of email and key bound by `add-member`.
+A team's identity is the hash of its `create-team` operation. Its name is a label: `[a-z0-9][a-z0-9-]*`, used in file names and in `kalka_domain:` references. Two different teams with the same name can exist, but a member holds at most one of them: creating or joining a second team of a name you already hold is refused (`team-name-taken`), a join from the invite token before anything is tried. So `<team>/<domain>@vN` names one team for each member. Two unrelated hierarchies sharing a team name, bridged by one person, can still resolve a pin to the wrong team for that person; enforcing more would leak membership across teams and can't be coordinated offline. A member's identity within a team is the pair of email and key bound by `add-member`.
 
 ### 19.3 Roles
 
@@ -1619,7 +1617,7 @@ A transfer has three parts in three places:
 **Starting.** `kalka copy <file> --to <team>` or `kalka move <file> --to <team>`, or *Copy to team…* / *Move to team…*:
 
 1. Checks, all local: the actor is a member of the source and of the destination; the actor is the document's owner or a source team owner; the document is not disputed; no transfer of it is pending (`transfer-pending`). A non-member of the destination is refused with `not-member`.
-2. A new document is built: a fresh `kalka_id`; `kalka_team: <destination>`; `kalka_copied_from: <source team name>/<source kalka_id>`, or `kalka_moved_from:` for a move; `kalka_owner:` the actor for now; the plan of the source's head release (unreleased edits do not travel: a file that differs from its head release is refused until its edits are released or undone); every valid entry of the source, byte for byte, with their signatures.
+2. A new document is built: a fresh `kalka_id`; `kalka_team: <destination>`; `kalka_owner:` the actor for now; no key naming the source (the `transfer` entry says where it came from); the plan of the source's head release (unreleased edits do not travel: a file that differs from its head release is refused until its edits are released or undone); every valid entry of the source, byte for byte, with their signatures.
 3. The actor's `kalka` appends a signed `transfer` entry and writes the file to `<folder>/<destination>/.kalka/incoming/<new id>.md`, from where destination replication carries it.
 4. For a move, a signed `transfer` entry is also appended to the source document, so the source team sees "being moved to <team>; comments added now will not travel". A copy leaves the source unchanged byte for byte.
 
@@ -1663,9 +1661,9 @@ Anything else is refused and listed in the Team view with the reason.
 - A move withdrawn and then accepted all the same (an accept beats a withdrawal) also ends as a copy: the source's entry is already answered.
 - Entries added in the source after the transfer started are not carried. They stay in the source and in its trash copy after the tombstone.
 
-**Identity.** Copy and move both get a new `kalka_id`. A tombstone is final for its id on every peer of its team, so with the id kept a document could never move back; and a member of both teams would hold two live files with one id. The store indexes `moved-from` and `copied-from` (14), so a seed's `kalka_origin:`, a `kalka_parent:` and a `budded:` link still resolve to a moved document that is held.
+**Identity.** Copy and move both get a new `kalka_id`. A tombstone is final for its id on every peer of its team, so with the id kept a document could never move back; and a member of both teams would hold two live files with one id. Links to the old id (a `kalka_parent:`, a `budded:` link) show "not held"; nothing tries to keep them alive. A moved document's stub keeps `kalka_moved_to`, so kalka can say where it went.
 
-**Domain documents and seeds.** `kalka_version:` restarts with release 1 in the destination; snapshots are not carried. An accept is refused (`domain-exists`) when the destination holds a document for that domain. A seed keeps `kalka_origin`; a plan node's children keep their `kalka_parent`, which resolves through `moved-from` while the moved parent is held.
+**Domain documents and seeds.** `kalka_version:` restarts with release 1 in the destination; snapshots are not carried. An accept is refused (`domain-exists`) when the destination holds a document for that domain. A plan node's children keep their `kalka_parent`, which then shows "not held" until the author repoints it.
 
 ---
 

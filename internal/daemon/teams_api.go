@@ -524,6 +524,6 @@ func (c *Client) Approve(ctx context.Context, path, note string, incorporates []
 }
 
 // Promote turns a seed into a blueprint (spec 6.11).
-func (c *Client) Promote(ctx context.Context, path, status string) error {
-	return c.do(ctx, http.MethodPost, "/api/promote", map[string]string{"path": path, "status": status}, nil)
+func (c *Client) Promote(ctx context.Context, path string) error {
+	return c.do(ctx, http.MethodPost, "/api/promote", map[string]string{"path": path}, nil)
 }

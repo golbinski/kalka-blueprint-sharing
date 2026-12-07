@@ -138,7 +138,7 @@ export interface BlueprintInfo {
   unreleased?: boolean
   /** A domain document's valid domain name (spec 6.12). */
   domain?: string
-  /** kalka_status is seed (spec 6.11). */
+  /** kalka_kind is seed (spec 6.11). */
   seed?: boolean
   /** How many trace blocks it has. */
   traces?: number
@@ -496,7 +496,7 @@ export interface Doc {
   mismatch?: string
   traces: Trace[]
   refs: Record<string, RefView>
-  seed?: { parent?: string; parent_rel?: string; parent_title?: string; backlink_missing?: boolean }
+  seed?: { parent?: string; parent_rel?: string; parent_title?: string }
   team?: TeamDocState
   domain?: DomainInfo
   domain_ref?: DomainRefView
@@ -556,7 +556,6 @@ export interface PlanView {
   cycle?: boolean
   goals: GoalNode[]
   children: Crumb[]
-  breakdown?: 'decomposed' | 'adopted'
 }
 
 /** A card or an item of the graph canvas (spec 6.18, 11.1; kalka graph). */
@@ -781,6 +780,8 @@ export interface SeedRow {
 export interface BudResult {
   seed: string
   seed_id: string
+  /** The parent, relative to the folder: the retry of the backlink names it. */
+  parent: string
   entry?: string
   backlink_error?: string
 }
@@ -977,8 +978,8 @@ export const api = {
   joinPreview: (token: string) => call<JoinPreview>('POST', '/api/joins/preview', { token }),
   seeds: (team = '') => call<SeedRow[] | null>('GET', '/api/seeds' + scope(team)).then((l) => l ?? []),
   bud: (r: { path: string; from?: string; title: string; problem?: string; why?: string }) => call<BudResult>('POST', '/api/seeds', r),
-  backlink: (seed: string) => call<{ entry: string }>('POST', '/api/backlink', { seed }),
-  promote: (path: string, status = 'draft') => call<{ ok: boolean }>('POST', '/api/promote', { path, status }),
+  backlink: (seed: string, parent: string, from?: string) => call<{ entry: string }>('POST', '/api/backlink', { seed, parent, from }),
+  promote: (path: string) => call<{ ok: boolean }>('POST', '/api/promote', { path }),
   approve: (path: string, note: string, incorporates: string[], takeOver = false) =>
     call<ApproveResult>('POST', '/api/approve', { path, note, incorporates, take_over: takeOver }),
   /** The graph, and the reader's tracker status of its cards' issues: an overlay, never in kalka graph. */

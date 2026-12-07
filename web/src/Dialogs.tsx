@@ -14,7 +14,7 @@ export function SeedDialog({ doc, from, onClose, onDone }: { doc: Doc; from?: En
   const [why, setWhy] = useState('')
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
-  const [made, setMade] = useState<{ rel: string; backlinkError?: string } | null>(null)
+  const [made, setMade] = useState<{ rel: string; parent: string; backlinkError?: string } | null>(null)
   const first = useRef<HTMLInputElement>(null)
   useEffect(() => first.current?.focus(), [])
   const submit = async (ev: React.FormEvent) => {
@@ -23,7 +23,7 @@ export function SeedDialog({ doc, from, onClose, onDone }: { doc: Doc; from?: En
     setErr('')
     try {
       const r = await api.bud({ path: doc.rel, from: from?.id, title, problem: problem || undefined, why: why || undefined })
-      setMade({ rel: r.seed, backlinkError: r.backlink_error })
+      setMade({ rel: r.seed, parent: r.parent, backlinkError: r.backlink_error })
       onDone()
     } catch (e) {
       setErr((e as Error).message)
@@ -34,8 +34,8 @@ export function SeedDialog({ doc, from, onClose, onDone }: { doc: Doc; from?: En
     if (!made) return
     setBusy(true)
     try {
-      await api.backlink(made.rel)
-      setMade({ rel: made.rel })
+      await api.backlink(made.rel, made.parent, from?.id)
+      setMade({ rel: made.rel, parent: made.parent })
       onDone()
     } catch (e) {
       setErr((e as Error).message)
