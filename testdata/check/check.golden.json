@@ -83,6 +83,16 @@
       ]
     },
     {
+      "file": "../../testdata/check/corpus/lending/lending-loans-domain@v1.md",
+      "diagnostics": [
+        {
+          "rule": "F005",
+          "severity": "info",
+          "message": "no kalka_id: a local blueprint, given an id on first send"
+        }
+      ]
+    },
+    {
       "file": "../../testdata/check/corpus/missing-domain.md",
       "diagnostics": [
         {
@@ -213,6 +223,6 @@
   "summary": {
     "errors": 2,
     "warnings": 5,
-    "info": 13
+    "info": 14
   }
 }

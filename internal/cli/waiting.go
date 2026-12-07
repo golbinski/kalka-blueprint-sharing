@@ -232,6 +232,7 @@ type settingsView struct {
 	Notifications      bool `json:"notifications"`
 	KeepRunningOnClose bool `json:"keep_running_on_close"`
 	AutoUpdate         bool `json:"auto_update"`
+	SnapshotZip        bool `json:"snapshot_zip"`
 	Paused             bool `json:"paused"`
 	StartAtLogin       bool `json:"start_at_login"`
 	// Rendezvous is the server, as set in config.yaml.
@@ -248,10 +249,11 @@ func cmdSettings(args []string, stdout, stderr io.Writer) int {
 	notes := fs.String("notifications", "", "on or off")
 	keep := fs.String("keep-running", "", "keep kalka running when the window closes: on or off")
 	auto := fs.String("auto-update", "", "install updates automatically: on or off")
+	zipped := fs.String("snapshot-zip", "", "store released versions as one zip per document: on or off")
 	rdv := fs.String("rendezvous", "", "switch the rendezvous server: a wss:// or https:// address, or peerjs-cloud")
 	force := fs.Bool("force", false, "with --rendezvous: switch although the server does not answer")
 	use := func() int {
-		fmt.Fprintf(stderr, "usage: %s settings [--notifications on|off] [--keep-running on|off] [--auto-update on|off] [--rendezvous <url|peerjs-cloud> [--force]] [--json]\n", name.Binary)
+		fmt.Fprintf(stderr, "usage: %s settings [--notifications on|off] [--keep-running on|off] [--auto-update on|off] [--snapshot-zip on|off] [--rendezvous <url|peerjs-cloud> [--force]] [--json]\n", name.Binary)
 		return exitUsage
 	}
 	pos, err := parseInterspersed(fs, args)
@@ -262,7 +264,7 @@ func cmdSettings(args []string, stdout, stderr io.Writer) int {
 	for _, f := range []struct {
 		v   string
 		dst **bool
-	}{{*notes, &in.Notifications}, {*keep, &in.KeepRunningOnClose}, {*auto, &in.AutoUpdate}} {
+	}{{*notes, &in.Notifications}, {*keep, &in.KeepRunningOnClose}, {*auto, &in.AutoUpdate}, {*zipped, &in.SnapshotZip}} {
 		switch f.v {
 		case "":
 		case "on", "off":
@@ -289,7 +291,7 @@ func cmdSettings(args []string, stdout, stderr io.Writer) int {
 			return code
 		}
 	}
-	change := in.Notifications != nil || in.KeepRunningOnClose != nil || in.AutoUpdate != nil
+	change := in.Notifications != nil || in.KeepRunningOnClose != nil || in.AutoUpdate != nil || in.SnapshotZip != nil
 	var set daemon.Settings
 	live := true
 	if change {
@@ -326,7 +328,7 @@ func cmdSettings(args []string, stdout, stderr io.Writer) int {
 		rendezvous = cfg.Rendezvous
 	}
 	v := settingsView{Rendezvous: rendezvous, Daemon: live, Notifications: isOn(set.Notifications), KeepRunningOnClose: isOn(set.KeepRunningOnClose), AutoUpdate: isOn(set.AutoUpdate),
-		Paused: isOn(set.Paused), StartAtLogin: isOn(set.StartAtLogin)}
+		SnapshotZip: isOn(set.SnapshotZip), Paused: isOn(set.Paused), StartAtLogin: isOn(set.StartAtLogin)}
 	if *asJSON {
 		writeJSON(stdout, v)
 		return exitOK
@@ -337,8 +339,8 @@ func cmdSettings(args []string, stdout, stderr io.Writer) int {
 		}
 		return "off"
 	}
-	fmt.Fprintf(stdout, "notifications  %s\nkeep running   %s\nauto update    %s\npaused         %s\nstart at login %s\n",
-		word(v.Notifications), word(v.KeepRunningOnClose), word(v.AutoUpdate), word(v.Paused), word(v.StartAtLogin))
+	fmt.Fprintf(stdout, "notifications  %s\nkeep running   %s\nauto update    %s\nsnapshot zip   %s\npaused         %s\nstart at login %s\n",
+		word(v.Notifications), word(v.KeepRunningOnClose), word(v.AutoUpdate), word(v.SnapshotZip), word(v.Paused), word(v.StartAtLogin))
 	if rendezvous != "" {
 		fmt.Fprintf(stdout, "server         %s\n", rendezvous)
 	}

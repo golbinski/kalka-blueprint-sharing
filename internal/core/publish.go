@@ -45,6 +45,35 @@ type PublishResult struct {
 	// LocalOnly counts entries that stay in this file: unsigned, or signed
 	// by someone the team log does not know (spec 20.4).
 	LocalOnly int `json:"local_only"`
+	// keys are the kalka_ keys a Meta release changed.
+	keys []string
+}
+
+// PublishAs is what *Publish to team* asks of a Personal document whose
+// kind is not set yet (spec 6.20): its kind, a domain's name, its parents.
+type PublishAs struct {
+	Kind    string   `json:"kind,omitempty"`
+	Name    string   `json:"name,omitempty"`
+	Parents []string `json:"parents,omitempty"`
+}
+
+// PublishAs publishes a Personal document to a team as the kind given.
+func (d *Node) PublishAs(path, teamName, note string, as PublishAs) (PublishResult, error) {
+	m := Meta{Kind: as.Kind, Parents: as.Parents, SetParent: len(as.Parents) > 0}
+	if as.Name != "" {
+		m.Name = &as.Name
+	}
+	if m.empty() {
+		return d.Publish(path, teamName, note)
+	}
+	m, err := m.check()
+	if err != nil {
+		return PublishResult{}, err
+	}
+	if m.Kind == bp.KindDomain && m.Name == nil {
+		return PublishResult{}, errors.New("a domain document needs its name (--name)")
+	}
+	return d.release(path, relOpts{mode: modePublish, team: teamName, note: note, meta: &m})
 }
 
 // Publish publishes a document to a team, or releases the next version of
@@ -76,6 +105,12 @@ type relOpts struct {
 	note         string
 	incorporates []string
 	owner        string // the owner the release names, for a handoff
+	// meta is the kind asked at publish, applied to a Personal document.
+	meta *Meta
+	// edit is kalka's own change of kalka_ keys that the release carries
+	// (Properties, Archive), made after the check for hand edits; it
+	// returns the keys it changed.
+	edit func(doc *bp.Document) ([]string, error)
 }
 
 func (d *Node) release(path string, o relOpts) (PublishResult, error) {
@@ -168,6 +203,13 @@ func (d *Node) releaseLocked(f *store.File, doc *bp.Document, h *held, personal 
 	} else if dup != nil && dup.Path != f.Path {
 		return res, false, &store.ErrDuplicate{KalkaID: id, Paths: []string{f.Path, dup.Path}}
 	}
+	var metaKeys []string
+	if o.meta != nil && o.mode == modePublish {
+		if !personal {
+			return res, false, errors.New("the kind is chosen when publishing from Personal; a team document's kind changes only by promotion")
+		}
+		metaKeys = o.meta.apply(doc)
+	}
 	if doc.IsDomain() && doc.DomainName() == "" {
 		return res, false, errors.New("a domain document needs `kalka_domain:` with a name of lower-case letters, digits and dashes")
 	}
@@ -198,6 +240,22 @@ func (d *Node) releaseLocked(f *store.File, doc *bp.Document, h *held, personal 
 	}
 	if !bp.SameEmail(releaser, d.self.Email) {
 		return res, false, &Error{Kind: KindNotOwner, Msg: fmt.Sprintf("only %s, the owner, can release this document; a team owner can reassign it first", releaser)}
+	}
+	// The kalka_ keys are kalka's: hand edits are not released (spec 6.20).
+	if released && (o.mode == modeRelease || o.mode == modeHandoff) {
+		if rel, ok := d.releasedOf(f.Path, doc, ch); ok {
+			if keys := bp.KeyEdits(doc, rel); len(keys) > 0 {
+				return res, false, keyEdited(keys)
+			}
+		}
+	}
+	if o.edit != nil && o.mode == modeRelease {
+		if metaKeys, err = o.edit(doc); err != nil {
+			return res, false, err
+		}
+		if len(metaKeys) == 0 {
+			return res, false, errors.New("nothing changes: the properties already have these values")
+		}
 	}
 	for _, x := range o.incorporates {
 		if e := entryByID(doc, x); e == nil || e.Kind == bp.KindRelease {
@@ -244,12 +302,8 @@ func (d *Node) releaseLocked(f *store.File, doc *bp.Document, h *held, personal 
 	if err != nil {
 		return res, errors.Is(err, fsutil.ErrChanged), err
 	}
-	res = PublishResult{Path: path, Team: teamName, Version: v}
-	if doc.IsDomain() {
-		if _, err := d.Store.SaveSnapshot(path, v, doc); err != nil {
-			d.logf("snapshot of %s v%d: %v", path, v, err)
-		}
-	}
+	res = PublishResult{Path: path, Team: teamName, Version: v, keys: metaKeys}
+	d.keepSnapshots(h, path, doc)
 	trust := merge.Trusted(team, id, entriesOf(doc))
 	for _, en := range entriesOf(doc) {
 		if en.Valid() && !trust(en) {

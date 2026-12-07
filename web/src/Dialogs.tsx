@@ -111,8 +111,19 @@ export function SeedDialog({ doc, from, onClose, onDone }: { doc: Doc; from?: En
 export function PublishDialog({ doc, onClose, onDone }: { doc: Pick<Doc, 'rel' | 'title'> & Partial<Pick<Doc, 'problems'>>; onClose: () => void; onDone: () => void }) {
   // The diagnostics, read from the document when the list opened the dialog.
   const [problems, setProblems] = useState(doc.problems ?? null)
+  // The kind is asked when the note has not chosen one yet (spec 6.20).
+  const [askKind, setAskKind] = useState(false)
+  const [kind, setKind] = useState<'blueprint' | 'domain'>('blueprint')
+  const [domainName, setDomainName] = useState('')
+  const [parent, setParent] = useState('')
   useEffect(() => {
-    if (!doc.problems) api.doc(doc.rel).then((d) => setProblems(d.problems), () => setProblems([]))
+    api.doc(doc.rel).then(
+      (d) => {
+        if (!doc.problems) setProblems(d.problems)
+        setAskKind(!d.keys?.['kalka_kind'])
+      },
+      () => setProblems((p) => p ?? []),
+    )
   }, [doc.rel, doc.problems])
   const anyway = problems ? confirmable({ problems }).length > 0 : false
   const [teams, setTeams] = useState<Team[] | null>(null)
@@ -136,7 +147,8 @@ export function PublishDialog({ doc, onClose, onDone }: { doc: Pick<Doc, 'rel' |
     setBusy(true)
     setErr('')
     try {
-      setDone(await api.publish(doc.rel, note, team))
+      const as = askKind ? { kind, name: kind === 'domain' ? domainName.trim() : undefined, parents: parent.trim() ? [parent.trim()] : undefined } : {}
+      setDone(await api.publish(doc.rel, note, team, as))
       onDone()
     } catch (e) {
       setErr((e as Error).message)
@@ -190,6 +202,28 @@ export function PublishDialog({ doc, onClose, onDone }: { doc: Pick<Doc, 'rel' |
             </label>
           )}
           {teams && teams.length === 1 && <p>Team: {teams[0].name}</p>}
+          {askKind && (
+            <fieldset>
+              <legend>Publish as</legend>
+              <label className="check">
+                <input type="radio" checked={kind === 'blueprint'} onChange={() => setKind('blueprint')} /> a blueprint: a plan of work
+              </label>
+              <label className="check">
+                <input type="radio" checked={kind === 'domain'} onChange={() => setKind('domain')} /> a domain: the team's shared terms and
+                invariants
+              </label>
+              {kind === 'domain' && (
+                <label>
+                  Domain name
+                  <input value={domainName} required onChange={(e) => setDomainName(e.target.value)} />
+                </label>
+              )}
+              <label>
+                {kind === 'domain' ? 'Parent domain pin' : 'Parent'} <span className="muted">(optional)</span>
+                <input value={parent} placeholder={kind === 'domain' ? 'lending/loans@v3' : 'a domain pin or a parent blueprint id'} onChange={(e) => setParent(e.target.value)} />
+              </label>
+            </fieldset>
+          )}
           <label>
             Note <span className="muted">(optional)</span>
             <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={200} />

@@ -196,7 +196,7 @@ func expandPaths(paths []string) ([]string, error) {
 				}
 				return nil
 			}
-			if strings.EqualFold(filepath.Ext(path), ".md") && !bp.IsSnapshotName(d.Name()) {
+			if strings.EqualFold(filepath.Ext(path), ".md") {
 				found = append(found, path)
 			}
 			return nil

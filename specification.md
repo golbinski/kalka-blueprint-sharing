@@ -39,7 +39,7 @@ kalka does **not** track implementation progress. Progress lives where it alread
 - Authoring or editing blueprints. Users and agents write them with their own tools. `kalka` writes only the frontmatter keys listed in 6.2 and the entries it records; the one document it assembles is a seed, from text the user typed (6.11).
 - Sharing with someone outside every team you belong to. Create a team, even of two.
 - Asynchronous delivery through a server. Team documents travel through whichever members are online (20), never through a server.
-- Version history, branching, or any general VCS-like state. Three fixed structures are the exceptions: the team log (19.1), domain snapshots (6.12) and tombstones (20.6).
+- Version history, branching, or any general VCS-like state. Three fixed structures are the exceptions: the team log (19.1), the released versions of team documents (6.19) and tombstones (20.6).
 - Moving a document from a team back to Personal.
 - More than one device per email address.
 - A Confluence plugin. kalka ships the GitHub reference plugin (10.4) and a Jira plugin (10.5).
@@ -50,7 +50,7 @@ kalka does **not** track implementation progress. Progress lives where it alread
 
 ## 2. Design principles
 
-1. **The file is the state.** Everything needed to continue a review is in the `.md` file. `kalka` keeps no per-blueprint database, sidecar or history. Local application state is limited to configuration, the identity key, two small team files in the config directory (open invites and pending joins) and the daemon's settings (5). In the folder, teams add their logs, pending transfers, tombstones and domain snapshots (14).
+1. **The file is the state.** Everything needed to continue a review is in the `.md` file. `kalka` keeps no per-blueprint database, sidecar or history. Local application state is limited to configuration, the identity key, two small team files in the config directory (open invites and pending joins) and the daemon's settings (5). In the folder, teams add their logs, pending transfers, tombstones and released versions (6.19, 14).
 2. **Grow-only log.** The plan body is changed only by the owner. Everyone else adds entries to a review log. Entries are never edited or removed by `kalka`, with one exception: a tombstone keeps only its release entries (20.6).
 3. **The server is not trusted.** The rendezvous server only introduces peers. Peer identity is verified end to end, against the keys team logs bind (8).
 4. **Core is concept-free.** The core handles files, teams and entries. Anything domain-specific lives in a plugin. The core knows nothing about the workflow that produced a blueprint: no assumed sections, no pipeline steps, no meaning attached to frontmatter beyond the keys listed in 6.2. The blueprint reference (6.13) is guidance a document opts into, never a requirement.
@@ -160,7 +160,7 @@ Also stored in the config directory, never in the blueprint folder:
 - `joins.yaml` — pending joins: tokens redeemed with `kalka join` and not yet completed (19.7). Owner-only permissions.
 - `daemon.lock` — the single-daemon lock (4.1).
 - `daemon.json` — the running daemon's PID, local API address and per-start token (13). Owner-only permissions. Removed at exit.
-- `state.yaml` — settings and marks the daemon owns and writes: `paused`, `notifications`, `keep_running_on_close`, `auto_update`, `close_notice_shown`, `autostart_initialized` (22), `update_noticed`, the version whose update notice was raised (24.2), and the `seen` marks of waiting items (11.3). Changed only through the local API.
+- `state.yaml` — settings and marks the daemon owns and writes: `paused`, `notifications`, `keep_running_on_close`, `auto_update`, `snapshot_zip` (6.19), `close_notice_shown`, `autostart_initialized` (22), `update_noticed`, the version whose update notice was raised (24.2), and the `seen` marks of waiting items (11.3). Changed only through the local API.
 - `read.json` — the entries seen per document, for *New since you last looked* (11.4).
 - `issue-cache.json` — what trackers last said about the issues blueprints name (10.5). Owner-only permissions. A scheme's entries are removed when its plugin's settings change (10.6).
 
@@ -208,7 +208,7 @@ Moved the weight check into the intake handler because …
 ### 6.2 Frontmatter
 
 - YAML between `---` lines at the top of the file.
-- `kalka` attaches meaning to the keys in the table below. Each carries the `kalka_` prefix, so a team's own pipeline never collides with one. A `kalka_owner` that is not an email address is an error (the document cannot be released or shared until it is fixed); any other key of the table with another shape is ignored with a warning.
+- `kalka` attaches meaning to the keys in the table below. Each carries the `kalka_` prefix, so a team's own pipeline never collides with one. The `kalka_` keys are kalka's: they are set through commands and app controls only, and a hand edit of one is flagged and not released (6.20). A `kalka_owner` that is not an email address is an error (the document cannot be released or shared until it is fixed); any other key of the table with another shape is ignored with a warning.
 - All other keys are **pass-through**: never interpreted, validated or required by the core, whatever their names, types or nesting. They are preserved byte for byte on disk, travel with the file to members, and are handed to plugins as an opaque map. A blueprint with any frontmatter, or none, is valid.
 
 | Key | Shape | Meaning | Written by `kalka` |
@@ -216,14 +216,14 @@ Moved the weight check into the intake handler because …
 | `kalka_id` | UUID v4 | Identity of the document | On publish, seed creation, or transfer (20.7) |
 | `kalka_owner` | email, compared in its canonical form (ASCII lower case) | The one owner (7.1) | On publish if absent; on handoff; when a new owner releases after a reassignment or an accepted transfer |
 | `kalka_team` | team name (19.2) | The team the document belongs to (20.1) | On publish; on a transfer |
-| `kalka_parent` | on a blueprint: the parent plan node's `kalka_id`; on a domain document: `<team>/<domain>@v<N>` | The parent in the plan tree (6.18), or the parent domain node's pinned version (6.12) | Never; the author writes it |
+| `kalka_parent` | on a blueprint: the parent plan node's `kalka_id`; on a domain document: `<team>/<domain>@v<N>` | The parent in the plan tree (6.18), or the parent domain node's pinned version (6.12) | `kalka meta --parent`, *Properties…*, *Track…*, *Publish to team…* (6.20) |
 | `kalka_created` | RFC 3339 UTC | When a seed was created | On seed creation |
 | `kalka_moved_to` | `<team name>/<kalka_id>` | Where a moved document went; only on its tombstone stub (20.6) | On the move's tombstone |
-| `kalka_kind` | `blueprint`, `seed` or `domain` | The document's kind. Absent, or a value kalka doesn't know, means `blueprint`. A seed becomes a blueprint by promotion, the only kind change (6.11) | On seed creation; on promotion; a domain's author writes `domain` |
-| `kalka_domain` | on a domain document: a dotted name, each segment `[a-z0-9][a-z0-9-]*`, such as `library.reservations`; on any other document: `<team>/<domain>@v<N>`, or a list of them `[a, b]` | The domain node's name, or the domain node versions the document rests on (6.12) | Never |
+| `kalka_kind` | `blueprint`, `seed` or `domain` | The document's kind. Absent, or a value kalka doesn't know, means `blueprint`. A seed becomes a blueprint by promotion, the only kind change (6.11) | On seed creation; on promotion; in Personal by *Track…* or *Publish to team…* (6.20) |
+| `kalka_domain` | on a domain document: a dotted name, each segment `[a-z0-9][a-z0-9-]*`, such as `library.reservations`; on any other document: `<team>/<domain>@v<N>`, or a list of them `[a, b]` | The domain node's name, or the domain node versions the document rests on (6.12) | A domain's name, in Personal by *Track…* or *Publish to team…*; never changed once published (6.20) |
 | `kalka_version` | positive integer | The document's released version, on every kind | On release (6.12, 20.4) |
-| `kalka_reference` | `kalka-blueprint@v<N>` | Opts the document into hints (6.13) | Never |
-| `kalka_issue` | `<scheme>:<payload>`, a plugin reference (10.1) of at most 200 characters, such as `jira:DEV-123` | The one issue the blueprint addresses (10.5) | Never; the author writes it |
+| `kalka_reference` | `kalka-blueprint@v<N>` | Opts the document into hints (6.13) | `kalka meta --reference`, *Properties…* |
+| `kalka_issue` | `<scheme>:<payload>`, a plugin reference (10.1) of at most 200 characters, such as `jira:DEV-123` | The one issue the blueprint addresses (10.5) | `kalka meta --issue`, *Properties…* |
 | `kalka_archived` | RFC 3339 UTC | Archived since then: lists hide it unless asked (10.5) | On *Archive*; removed on *Unarchive* |
 
 - Every other key, `owner`, `team` or `version` included, is the team's own. Whether a document is deleted is never a key: its deleted release decides (20.6). Nor is whether it is approved: its `approved` entries decide (6.18).
@@ -416,7 +416,7 @@ A *domain document* holds a team's shared language for one domain: glossary, bou
 
 **Releasing.** The owner edits the body with their own tools and then releases: *Release* in the UI or `kalka release`. `kalka` increments `version`, appends a signed `release` entry whose body lists the incorporated comment ids and a summary, and replicates it. Before releasing, the owner sees, as information, the held blueprints that reference an invariant the new version no longer has (`I040`) and those that use a word the new version makes an alias (`G030`). Edits that are not released do not travel. Comments are never removed; the UI folds those a release incorporated under "incorporated in v<N>".
 
-**Snapshots.** Each released version, made locally or received, is kept as `<team>-<domain>-domain@v<N>.md` beside the live document, so pinned references keep resolving. The index ignores files matching `*@v<N>.md` (14). A member who joins later holds the versions released since they joined, not the older ones. Snapshots are named after the live file, wherever it is in the team folder; a snapshot is written once and never changed. The review view shows a kept version read only, and comments always go to the live document. A transfer does not carry snapshots, and `version` restarts at 1 in the destination (20.7).
+**Snapshots.** Every released version is kept, as for any team document (6.19), so pinned references keep resolving. The review view shows a kept version read only, and comments always go to the live document. A transfer does not carry snapshots, and `version` restarts at 1 in the destination (20.7).
 
 A blueprint's reference to a version that is not kept here is shown as such ("not kept here"), as is a reference to a domain of which no document is held.
 
@@ -635,6 +635,28 @@ Plans form a tree: a *plan node* (an epic, say) holds goals and invariants; the 
 - **Moves and copies.** A document moved or copied to another team starts there as *draft*: the source's `approved` entries are history (20.7). A tombstone stub drops them (20.6).
 - **Rendering.** An approval is a line in the version history, like an export. It counts as new for readers (11.4) and makes no waiting item (11.3). Comments written after it get no special treatment: the line places them in time, and "on vN" covers the rest.
 
+### 6.19 Released versions (snapshots)
+
+Every released version of every team document, whatever its kind, is kept, so that a pin, a parent, or a check against "what was released" reads the version that was released, not whatever the live file holds now.
+
+- **What a snapshot is.** The plan only: the frontmatter and the body as released, without the review log. It is a parseable document whose plan hash is the release's `plan:`.
+- **Where.** In the team folder, `<team>/.kalka/snapshots/`, by `kalka_id`, never beside the documents. Two storage formats, chosen per computer by the setting *Keep released versions in one archive per document* (22.2): on (the default), one zip per document, `<kalka_id>.zip`, with an entry `v<N>.md` per version; off, plain files `<kalka_id>/v<N>.md`. Readers accept both, even mixed. Changing the setting only changes how new versions are written. A snapshot of a version already kept in the other format replaces it.
+- **What is kept.** Only a version that matches a release that counts in the document's chain (20.4): the same version, the same plan hash. A version voided by a reassignment, or re-issued with another plan, is dropped and received again. A version is kept when the owner releases it, when a received document's head is that version, and when a member receives it on its own (20.3). A member who joins later receives the older versions from any member who keeps them.
+- **Deletion and moves.** A deletion for the team (20.6) drops every version of the document. A move keeps them under the source's id, so pins to the source keep resolving (20.7).
+- **What reads them.** A domain version (12.4, 18.2) is its snapshot, or the live document when it holds that version's plan. A parent or a child in the plan graph (6.18) is read as released: when its live file's plan differs from its latest release, that release's snapshot stands for it. The document being checked, and every Personal document, are read as they are on disk. Unreleased edits never stand for a version.
+- **Not documents.** Snapshots are never indexed, listed, linked or synced as documents. They replicate version by version (20.3).
+
+
+### 6.20 The administrative keys
+
+The `kalka_` keys (6.2) are the administrative layer: identity, placement, owner, versions, parents, issue, archive. What a plan *means* belongs in the typed language. kalka owns these keys.
+
+- **Set through kalka.** `kalka meta` and *Properties…* set the parents, the issue and the reference. On a team document the change is released at once, by its owner, as the next version (with any unreleased edits). In Personal the file is written, nothing more.
+- **Personal holds intent, never identity.** A Personal document may carry `kalka_kind` (blueprint or domain), `kalka_parent`, `kalka_domain` (a domain draft's own name), `kalka_reference` and `kalka_issue`. Its identity keys (`kalka_id`, `kalka_owner`, `kalka_team`, `kalka_version`, `kalka_archived`, `kalka_moved_to`) are written only when it is published. A note with no `kalka_` keys is offered *Track…* (`kalka track`), which asks its kind, a domain's name and its parents. *Publish to team…* (`kalka publish --as`) asks the kind when it is not set yet.
+- **Hand edits are flagged and not released.** Any other change to a `kalka_` key, compared with the released version's snapshot (6.19), is a hand edit. The document view flags it with *Undo*, and *Release* (and *Approve*, which releases first) is refused (`kalka-key-edited`), naming the keys. *Undo* (`kalka meta --undo`) restores them from the released version. `kalka_version`, `kalka_owner` and `kalka_team` are left out: a release writes them itself. Every other key is pass-through.
+- **Kind and name.** A team document without `kalka_kind` is a blueprint. The kind changes only by promotion (seed to blueprint, 6.11), and a published domain is never renamed.
+- **Receivers enforce it too.** A member refuses a received release that changes the kind other than seed to blueprint, or renames a domain, and the Team view lists the refusal with its reason (20.3). `kalka_id` cannot change in transit: a document is asked for by it. A modified client cannot rewrite identity.
+
 ---
 
 ## 7. Ownership
@@ -758,9 +780,10 @@ One reliable, ordered data channel labelled `kalka/1` per session. Messages are 
 | `auth` | `sig` | Both directions, second. |
 | `team_sync` | `team`, `heads`, `digest` | Opens a replication session (20.3): the log heads and one digest over the inventory. |
 | `team_log` | `team`, `ops` | Log operations the other side is missing. Also sent once by an owner who admits a joiner (19.7 step 5). |
-| `team_inv` | `team`, `items` | Inventory lines (20.3), pending transfers included. |
-| `team_want` | `team`, `ids` | The documents the sender wants; each follows as a `team_doc`. |
+| `team_inv` | `team`, `items`, `snaps` | Inventory lines (20.3), pending transfers included, and the released versions kept (`kalka_id`, `v`, `plan`). |
+| `team_want` | `team`, `ids`, `snaps` | The documents the sender wants, each to follow as a `team_doc`, and the versions, each to follow as a `team_snap` after the documents. |
 | `team_doc` | `team`, `kalka_id`, `filename`, `content` | One wanted document; empty `content` means unavailable. |
+| `team_snap` | `team`, `kalka_id`, `v`, `plan`, `content` | One wanted released version, the plan only (6.19); empty `content` means unavailable. |
 | `bye` | optional `reason`, `detail` | Either side. The reasons are listed below. |
 | `keepalive` | — | Sent at least every 10 s by a side busy applying what it received, so the other does not take it for silence. |
 
@@ -777,7 +800,7 @@ Unknown message types are ignored, also as the first message after `auth`.
 | `joined` | A join completed (19.7). |
 | `invite-unknown`, `invite-used`, `invite-expired`, `invite-proof`, `invite-team`, `invite-email`, `invite-not-owner`, `invite-key-clash` | A join was refused (19.7 step 6). |
 
-**Limits.** A message is at most 16 MiB; a document at most 2 MiB and an entry body at most 64 KiB (6.9); a team log line at most 8 KiB. One `team_want` names at most 200 documents; a side that wants more asks for the rest in another session, which starts at once. A side refuses a `team_want` of more than 1,000 as `invalid`, and a caller it does not count as a member may send at most 64 log operations. The 30 s of silence that ends a session count from the last byte received, not from the start of a message, so a large document arrives over a slow link as long as it keeps moving. A session closes when both sides are done or after 30 s of silence; the initiator waits for the responder's close as long as keepalives arrive. Nothing on the wire asks a person anything.
+**Limits.** A message is at most 16 MiB; a document at most 2 MiB and an entry body at most 64 KiB (6.9); a team log line at most 8 KiB. One `team_want` names at most 200 documents and 200 versions; a side that wants more asks for the rest in another session, which starts at once. A side refuses a `team_want` of more than 1,000 as `invalid`, and a caller it does not count as a member may send at most 64 log operations. The 30 s of silence that ends a session count from the last byte received, not from the start of a message, so a large document arrives over a slow link as long as it keeps moving. A session closes when both sides are done or after 30 s of silence; the initiator waits for the responder's close as long as keepalives arrive. Nothing on the wire asks a person anything.
 
 The responder dispatches on the first message after `auth`: `team_sync` starts a session; a `hello` with an invite proof is a join (19.7); anything else gets `bye` `not-member`.
 
@@ -1070,7 +1093,7 @@ Team commands take `--team <name or hash>`; with exactly one team it may be omit
 | `kalka team remove <email> [--dry-run]` | daemon | Remove a member; `--dry-run` lists the documents that would be reassigned. | Team ⋯ *Remove from team…* |
 | `kalka team add-owner\|remove-owner <email>` | daemon | Roster changes (19.3). | Team ⋯ *Make team owner…*, *Remove as team owner…* |
 | `kalka team sync` | daemon | Start a replication round now. | Team *Sync now* |
-| `kalka publish <file> --team <team> [-m <note>]` | daemon | Move a Personal document into a team with its first release (20.1). | Blueprints (Personal) *Publish to team…* |
+| `kalka publish <file> --team <team> [-m <note>] [--as blueprint\|domain [--name <domain>] [--parent <id\|pin>]…]` | daemon | Move a Personal document into a team with its first release (20.1), as the kind given (6.20). | Blueprints (Personal) *Publish to team…* |
 | `kalka release <file> [-m <text>] [--incorporates <id>,...]` | daemon | Release the next version of a team document (20.4). | Review *Release vN*, *Take over and release…*, Domains *Release* |
 | `kalka handoff <file> <email>` | daemon | Make another member the owner (7.2). | Review More *Change owner…* (as the owner) |
 | `kalka reassign <file> <email>` | daemon | Team owners: make any member the owner (7.3). | Review More *Change owner…* (as team owner), *Choose owner…*; Needs you *Choose owner…*; Team ⋯ *Give their blueprints to someone…* |
@@ -1087,6 +1110,8 @@ Team commands take `--team <name or hash>`; with exactly one team it may be omit
 | `kalka seed <parent> --title <t> [--from <entry id>] [-m <text>] [--why <text>]` | file | Bud a seed (6.11). | Review More *Split off a seed…*, a deviation's *Split off a seed* |
 | `kalka seed backlink <seed> --parent <file> [--from <entry>]` | file | Add a missing `budded` entry to the seed's parent. | Split off a seed *Link it from its parent* |
 | `kalka promote <file>` | daemon | Turn a seed into a blueprint (`kalka_kind`). | Seeds, Review *Turn into a blueprint* |
+| `kalka meta <file> [--parent <id\|pin>]… [--no-parent] [--issue <ref>] [--reference <v>]`, `kalka meta <file> --undo` | daemon | Set the `kalka_` keys; a team document's change is released at once by its owner. `--undo` restores keys edited by hand (6.20). | Document *Properties…*, *Undo* on a hand edit |
+| `kalka track <file> [--as blueprint\|domain] [--name <domain>] [--parent <id\|pin>]…` | daemon | Give a Personal note its kind and parents (6.20). | Document *Track…* |
 | `kalka approve <file> [-m <note>] [--incorporates <id>,...]` | daemon | The owner approves the plan (6.18): unreleased edits are released first, then an `approved` entry cites the latest release; `changed: false` when it is approved already. A team owner takes it over first. It never exports. | Review *Approve vN…*, *Take over and approve…* |
 | `kalka context <file> [--full \| --term <name>] [--json] [--domain <path>]` | view | What the document's work needs, for an agent (6.18): the authority note; the focus with its state and open items; what is not here, who else claims the parent's goals, the parent's unclaimed goals; the goals the focus realizes up to the root; the invariants of both paths; the terms used, and the names of those left out. `--full` prints everything on the paths; `--term` one term with its narrowings. Reads files as `check` does. | Review More *Context for an agent*, with *Full* |
 | `kalka graph <file> [--json] [--domain <path>]` | view | The lens of the document (6.18) as a graph: cards for the plan path, the domain path and the children, with their approval states, their items, the edges between them, and the open items in the documents read. The same files give the same output, byte for byte; no tracker status is in it. Reads files as `check` does. | The Graph tab of the document bar |
@@ -1102,7 +1127,7 @@ Team commands take `--team <name or hash>`; with exactly one team it may be omit
 | `kalka samples` | file | Copy the sample blueprints, built into kalka, into `personal/samples/`, keeping files already there. Before setup it asks for them to be added once kalka is set up: the daemon adds them when it first starts. | Blueprints in Personal when empty, and Settings, *Add sample blueprints* |
 | `kalka waiting [--team <t>] [--seen <file>]` | view (daemon with `--seen`) | Waiting items (11.3); `--seen` clears a handed-to-you item. | Switcher badges, Needs you, tray |
 | `kalka pause` / `kalka resume` | daemon | Go offline and back (22.3). | Settings, tray |
-| `kalka settings [--notifications on\|off] [--keep-running on\|off] [--auto-update on\|off]` | daemon (a view with no option) | The settings of 22.2; with no option it shows them. | Settings |
+| `kalka settings [--notifications on\|off] [--keep-running on\|off] [--auto-update on\|off] [--snapshot-zip on\|off]` | daemon (a view with no option) | The settings of 22.2; with no option it shows them. | Settings |
 | `kalka update [--check] [--json]` | daemon | Look for a new release and, unless `--check`, install it when this kalka can (24), which restarts it. | Settings, *Updates* |
 | `kalka settings --rendezvous <url\|peerjs-cloud> [--force]` | daemon, or `config.yaml` when none runs | Switch the rendezvous server (9.1). Unless `--force`, the server must answer; an invalid value exits 2, a server that does not answer exits 1 with kind `rendezvous-silent`. | Settings, *Change…* |
 | `kalka autostart on [--headless]\|off\|status` | file | Start kalka at login (22.2). | Settings *Start at login* |
@@ -1151,6 +1176,7 @@ With `--json`, a failure is `{"error": "...", "kind": "..."}` on stdout (with `"
 | `not-shared` | The file lies in a team folder but is not a team document. |
 | `disputed` | Ownership is disputed; a team owner reassigns first. |
 | `domain-exists` | The team already holds a document for that domain. |
+| `kalka-key-edited` | A release refused: `kalka_` keys were changed by hand; `kalka meta --undo` restores them (6.20). |
 | `no-approval` | Seeds, domain documents and tombstones have no approval state (6.18). |
 | `transfer-pending` | A transfer of this document is already pending. |
 | `transfer-decided` | The transfer was already accepted, declined or withdrawn. |
@@ -1171,7 +1197,7 @@ A test checks this list against the kinds the code declares, and that each is re
 
 ### 12.4 `kalka check`
 
-`kalka check <files or folders…>` runs the rules of 6.17. A folder is searched for `*.md`, leaving out dot-directories and domain snapshots (`*@v<N>.md`); files are checked in path order.
+`kalka check <files or folders…>` runs the rules of 6.17. A folder is searched for `*.md`, leaving out dot-directories; files are checked in path order. Released versions are read from the `.kalka/snapshots/` of the nearest team folder above each file (6.19).
 
 | Option | Meaning |
 |---|---|
@@ -1182,7 +1208,7 @@ A test checks this list against the kinds the code declares, and that each is re
 | `--domain <path>` | Where domain versions and plan nodes are read from: a document, or a folder searched like the files. The files checked are always read too. Without it the local `kalka` folder is used when one is set up; otherwise the rules that need a domain or a parent report "can't check" (`R001`, `P011`). |
 | `--verbose` | Also print information in the text output (`--json` always has it). |
 
-A domain version is found as its snapshot `*@v<N>.md` first, then as a domain document whose `kalka_version:` is that version (a repository that keeps only the live file).
+A domain version is found as its snapshot (6.19), or as the live domain document when it holds that release's plan. A document with no release entries stands for the version its `kalka_version:` names (a repository that keeps only the live file).
 
 **Exit codes:** 0 when there are no errors or warnings (information is allowed), 1 when there is an error, 2 when there are warnings only (1 with `--strict`), 3 for a usage error, such as an unknown option or an option without its value. A file that cannot be read is an error diagnostic (`B000`), not a usage error.
 
@@ -1247,8 +1273,8 @@ One local API, used by the web UI (in the desktop window or a browser tab), the 
     parcel-ops-team.log
     depot-routing.md
     parcel-ops-routing-domain.md
-    parcel-ops-routing-domain@v3.md
     .kalka/incoming/             pending transfers into the team (20.7)
+    .kalka/snapshots/            released versions, by kalka_id (6.19)
     .kalka/tombstones/           tombstone stubs (20.6)
     .kalka/trash/                last copies and displaced edits (7.5, 20.6)
   library-desk/
@@ -1259,8 +1285,8 @@ One local API, used by the web UI (in the desktop window or a browser tab), the 
 - **Mismatches are shown, never replicated:** a file in a team folder without that `kalka_team:` or without a release is "not shared"; a file in Personal with `kalka_team:` shows "has `kalka_team:` but lies in Personal".
 - `personal` is a reserved team name. A member holds at most one team of a name (19.2), so a team's folder is `<folder>/<name>`, with no suffix.
 - Within its team folder a user may move a file into subfolders; documents are found by `kalka_id` within their scope, never by path. A copy or a move gets a new id (20.7), and links to the old id show "not held".
-- Everything technical lies under `<team>/.kalka/` (`tombstones/`, `incoming/`, `trash/`), which kalka gives the hidden attribute on Windows, where a dot-folder is not hidden in Explorer.
-- Watch `folder` recursively for `*.md`; ignore domain snapshots `*@v<N>.md` (6.12), dotfiles and dot-directories (so `.kalka/` is never indexed). Debounce events (≈300 ms); editors save by rename.
+- Everything technical lies under `<team>/.kalka/` (`tombstones/`, `incoming/`, `snapshots/`, `trash/`), which kalka gives the hidden attribute on Windows, where a dot-folder is not hidden in Explorer.
+- Watch `folder` recursively for `*.md`; ignore dotfiles and dot-directories (so `.kalka/`, and the snapshots in it, are never indexed). Debounce events (≈300 ms); editors save by rename.
 - Writes are atomic: temp file in the same directory, then rename; on Windows retry briefly on sharing violations (editors and antivirus hold files open).
 - Before writing, re-read the file; if it changed since it was read for this operation, redo the merge against the new content.
 - Ignore the watcher event caused by `kalka`'s own write.
@@ -1371,7 +1397,7 @@ Decisions taken where the design left a choice, with the reason.
 2. **Trace errors count in `kalka check`.** A trace block with errors makes `kalka check` exit 1, like any other error. Divergences are not diagnostics: they are review questions, listed per block in `--json`.
 3. **No signature counts in `check`.** Whether a signature verifies depends on the keys a machine holds, not on the file, so `check` does not report it; the app shows each entry's signature.
 4. **One "can't check" per document.** When the referenced domain version is not held, a single information diagnostic (`R001`) names the version and the rules not run, instead of one per reference.
-5. **Snapshots first, then a live file.** A domain version is read from its snapshot; a domain document whose `kalka_version:` matches is used when no snapshot exists, so a repository holding only the live file can be checked in CI (12.4).
+5. **Snapshots first, then a live file.** A domain version is read from its snapshot (6.19); the live domain document is used when it holds that release's plan, or, with no release entries at all, when its `kalka_version:` matches, so a repository holding only the live file can be checked in CI (12.4).
 6. **No check of a term's context against the Scope section.** Reading the Scope section would mean interpreting prose, which 6.14 rules out. A later version may add a typed `scope` key.
 7. **Invariant ids are free-form** like trace node ids, with `I1`, `I2`… advised, so a team can keep ids it already uses. They share the comment-anchor space of trace nodes under the same heading, so a clash is a warning (`I016`).
 8. **The verification plan hint** (`H003`) is satisfied by an invariants block or by a "Verification plan" heading.
@@ -1527,7 +1553,7 @@ Single use holds in two places: the issuing owner's `invites.yaml`, and the repl
 
 ### 20.1 Scope and publishing
 
-Every member keeps a full replica of the team's documents: the team log, the team documents (blueprints, seeds, domain documents and their snapshots), tombstones and pending transfers. **Replication never crosses teams**: a session is for one team, and a peer you share one team with gets nothing of another unless they are a member of it too. **Personal never takes part**: no Personal file enters an inventory, and a request for its `kalka_id` gets the same answer as a request for an id that does not exist (14).
+Every member keeps a full replica of the team's documents: the team log, the team documents (blueprints, seeds, domain documents, and the released versions of each, 6.19), tombstones and pending transfers. **Replication never crosses teams**: a session is for one team, and a peer you share one team with gets nothing of another unless they are a member of it too. **Personal never takes part**: no Personal file enters an inventory, and a request for its `kalka_id` gets the same answer as a request for an id that does not exist (14).
 
 A document enters a team when its owner publishes it: *Publish to team…* in Personal, or `kalka publish <file> --team <team>`. Only a member can publish, only to a team they belong to. `kalka` adds `kalka_id` and `owner` if missing, writes `kalka_team:`, makes the first release (20.4), and moves the file into the team's folder; the result carries the new path. No acceptance is needed and the member stays the owner. A document belongs to exactly one team or to Personal. Leaving a team is a tombstone: deletion (20.6) or a move (20.7); copies already replicated cannot be recalled.
 
@@ -1538,11 +1564,12 @@ Members trust each other through the team log: the keys it binds are the team's 
 ### 20.3 Sessions and scheduling
 
 - **When.** At daemon start, when a member comes online, after a local change to a team document or the log, and every ten minutes with jitter, per team. Each round picks at most three online members; a local change is pushed to at most five. Members are probed only while a round needs them.
-- **A session**, over a key-ID connection with another member: exchange log heads and one digest over the inventory (`team_sync`). If both match, the session ends after one round trip. Otherwise: missing log operations first (`team_log`), then inventory lines (`team_inv`), then the wanted documents (`team_want`, each answered by a `team_doc`).
+- **A session**, over a key-ID connection with another member: exchange log heads and one digest over the inventory (`team_sync`). If both match, the session ends after one round trip. Otherwise: missing log operations first (`team_log`), then inventory lines (`team_inv`), then the wanted documents (`team_want`, each answered by a `team_doc`), then the wanted released versions (each answered by a `team_snap`). The digest covers the versions kept too.
   - The responder merges the initiator's log operations before it checks membership, so a member just added by an operation the initiator brings is admitted in the same session. A peer that is not a member after the merge gets `bye` with reason `not-member`, the same answer as for a team the responder does not hold.
   - An inventory line is `kalka_id`, the head version, the head's plan hash, whether it is a tombstone, whether it is a pending transfer, and a digest over the document's entries that verify against team keys (attested entries included, 20.7). A line is wanted when the document is not held, when it is a tombstone, when its version is higher, when the entry digests differ, or when the versions are equal and the plan hashes differ (a dispute to learn about). Nothing is wanted for a document held as a tombstone.
   - The initiator sends the documents the responder wants first, then receives the ones it wants. A document that is not a team document of this team, or not held, is answered with empty content: unavailable, not an error.
-  - Each received document is merged with the rules of 20.4 and written only if the merge changes the local file. A refusal (no valid release, a chain that does not lead to the incoming plan, a bad transfer) is recorded with its reason for the Team view, and the session goes on. When the entries are taken but the incoming plan is not, the document is written and the reason is recorded too.
+  - **Released versions** (6.19). A side lists the versions it keeps that count in their documents' chains. It wants a version it does not keep when its own chain counts that version with that plan, or when it is about to receive the document. A received version is kept only when it parses, its plan hash is the one asked for, and the chain as it stands after the documents were applied counts that version with that plan; otherwise it is dropped silently. A moved document's versions replicate under its tombstone.
+  - Each received document is merged with the rules of 20.4 and written only if the merge changes the local file. A refusal (no valid release, a chain that does not lead to the incoming plan, a bad transfer, a release that changes the kind or renames a domain, 6.20) is recorded with its reason for the Team view, and the session goes on. When the entries are taken but the incoming plan is not, the document is written and the reason is recorded too.
 - **Relaying.** Any member can pass on any team document it holds, pending transfers included. No author or owner needs to be online.
 - Peers that are not members never see a `team_*` message for that team.
 
@@ -1590,7 +1617,7 @@ Any team owner settles either with one reassignment, whose anchor restarts the c
 
 ### 20.5 Where received documents go
 
-Documents received from members are created in `<folder>/<team>/`, with the sanitized name the sender suggests and a numeric suffix if taken. Documents are found by `kalka_id` within their team, so a user may move a received file into a subfolder of the team folder. Domain snapshots are written beside their live document. Pending transfers are kept in `<folder>/<team>/.kalka/incoming/<kalka_id>.md` until decided.
+Documents received from members are created in `<folder>/<team>/`, with the sanitized name the sender suggests and a numeric suffix if taken. Documents are found by `kalka_id` within their team, so a user may move a received file into a subfolder of the team folder. Released versions are kept in `<folder>/<team>/.kalka/snapshots/` (6.19). Pending transfers are kept in `<folder>/<team>/.kalka/incoming/<kalka_id>.md` until decided.
 
 ### 20.6 Deletion
 
@@ -1709,6 +1736,7 @@ Team replication works only while members are online at the same time, so kalka 
 | Keep running when closed | on | Closing the window hides it. The first time, one notification says that kalka keeps syncing and where its icon is. Off: closing the window quits the shell, and an in-process daemon stops with it. |
 | Notifications | on | One switch for the notices of 22.4. Waiting items still show in the window when it is off. |
 | Install updates automatically | on | 24.2. |
+| Keep released versions in one archive per document | on | How this computer stores released versions (6.19): one zip per document, or plain files. kalka reads both. |
 | Pause | off | 22.3. |
 
 - `--hidden` starts the shell with no window shown; autostart passes it. Starting the shell again always shows the window.

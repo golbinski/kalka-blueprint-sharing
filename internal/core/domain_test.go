@@ -87,12 +87,12 @@ func TestDomainReleaseByNonOwner(t *testing.T) {
 	if f.Doc.DomainVersion() != 1 {
 		t.Fatalf("version: %q", f.Doc.Frontmatter().Inner())
 	}
-	if _, err := os.Stat(bp.SnapshotPath(path, 1)); err != nil {
+	if _, err := depot.d.Store.Snapshot(path, 1); err != nil {
 		t.Fatalf("no snapshot of v1: %v", err)
 	}
 	// Snapshots are never listed, so never duplicates.
 	for _, in := range depot.d.Store.List() {
-		if bp.IsSnapshotName(in.Path) || in.Duplicate {
+		if strings.Contains(in.Path, ".kalka") || in.Duplicate {
 			t.Fatalf("listed: %+v", in)
 		}
 	}
@@ -103,7 +103,7 @@ func TestDomainReleaseByNonOwner(t *testing.T) {
 	if cdoc == nil || cdoc.DomainVersion() != 1 {
 		t.Fatal("courier did not receive v1")
 	}
-	if _, err := os.Stat(bp.SnapshotPath(cpath, 1)); err != nil {
+	if _, err := courier.d.Store.Snapshot(cpath, 1); err != nil {
 		t.Fatalf("courier kept no snapshot of the received v1: %v", err)
 	}
 
@@ -179,7 +179,7 @@ func TestDomainRelayAndReassignment(t *testing.T) {
 	if hdoc.DomainVersion() != 2 {
 		t.Fatalf("hub at v%d", hdoc.DomainVersion())
 	}
-	if _, err := os.Stat(bp.SnapshotPath(hpath, 2)); err != nil {
+	if _, err := hub.d.Store.Snapshot(hpath, 2); err != nil {
 		t.Fatal("no snapshot of the relayed v2")
 	}
 

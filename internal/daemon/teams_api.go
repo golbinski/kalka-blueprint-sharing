@@ -158,15 +158,58 @@ func (d *Daemon) mountTeams(mux *http.ServeMux) {
 	})
 	mux.HandleFunc("POST /api/publish", func(w http.ResponseWriter, r *http.Request) {
 		var q struct {
-			Path string `json:"path"`
-			Team string `json:"team"`
-			Note string `json:"note"`
+			Path string         `json:"path"`
+			Team string         `json:"team"`
+			Note string         `json:"note"`
+			As   core.PublishAs `json:"as"`
 		}
 		if err := readBody(r, &q); err != nil {
 			fail(w, http.StatusBadRequest, err)
 			return
 		}
-		res, err := d.Publish(q.Path, q.Team, q.Note)
+		res, err := d.PublishAs(q.Path, q.Team, q.Note, q.As)
+		if err != nil {
+			fail(w, http.StatusBadRequest, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, res)
+	})
+	// The kalka_ keys (spec 6.20): Properties…, Undo, Track.
+	mux.HandleFunc("POST /api/meta", func(w http.ResponseWriter, r *http.Request) {
+		var q struct {
+			Path string `json:"path"`
+			Undo bool   `json:"undo"`
+			core.Meta
+		}
+		if err := readBody(r, &q); err != nil {
+			fail(w, http.StatusBadRequest, err)
+			return
+		}
+		var res core.MetaResult
+		var err error
+		if q.Undo {
+			res, err = d.UndoKeys(q.Path)
+		} else {
+			res, err = d.SetMeta(q.Path, q.Meta)
+		}
+		if err != nil {
+			fail(w, http.StatusBadRequest, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, res)
+	})
+	mux.HandleFunc("POST /api/track", func(w http.ResponseWriter, r *http.Request) {
+		var q struct {
+			Path    string   `json:"path"`
+			Kind    string   `json:"kind"`
+			Name    string   `json:"name"`
+			Parents []string `json:"parents"`
+		}
+		if err := readBody(r, &q); err != nil {
+			fail(w, http.StatusBadRequest, err)
+			return
+		}
+		res, err := d.Track(q.Path, q.Kind, q.Name, q.Parents)
 		if err != nil {
 			fail(w, http.StatusBadRequest, err)
 			return
@@ -441,10 +484,31 @@ func (c *Client) Joins(ctx context.Context) ([]core.JoinView, error) {
 	return v, c.do(ctx, http.MethodGet, "/api/joins", nil, &v)
 }
 
-// Publish publishes a document, or an update of it.
-func (c *Client) Publish(ctx context.Context, path, team, note string) (core.PublishResult, error) {
+// Publish publishes a document, or an update of it; as names its kind
+// when publishing from Personal.
+func (c *Client) Publish(ctx context.Context, path, team, note string, as core.PublishAs) (core.PublishResult, error) {
 	var v core.PublishResult
-	return v, c.do(ctx, http.MethodPost, "/api/publish", map[string]string{"path": path, "team": team, "note": note}, &v)
+	return v, c.do(ctx, http.MethodPost, "/api/publish", map[string]any{"path": path, "team": team, "note": note, "as": as}, &v)
+}
+
+// Meta changes a document's kalka_ keys, or with undo restores those
+// edited by hand (spec 6.20).
+func (c *Client) Meta(ctx context.Context, path string, m core.Meta, undo bool) (core.MetaResult, error) {
+	var v core.MetaResult
+	body := map[string]any{"path": path, "undo": undo, "parents": m.Parents, "set_parent": m.SetParent}
+	if m.Issue != nil {
+		body["issue"] = *m.Issue
+	}
+	if m.Reference != nil {
+		body["reference"] = *m.Reference
+	}
+	return v, c.do(ctx, http.MethodPost, "/api/meta", body, &v)
+}
+
+// Track gives a Personal note its kind and parents.
+func (c *Client) Track(ctx context.Context, path, kind, domain string, parents []string) (core.MetaResult, error) {
+	var v core.MetaResult
+	return v, c.do(ctx, http.MethodPost, "/api/track", map[string]any{"path": path, "kind": kind, "name": domain, "parents": parents}, &v)
 }
 
 // Release releases the next version of a domain document.

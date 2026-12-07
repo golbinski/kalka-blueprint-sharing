@@ -163,6 +163,24 @@ export function SettingsPage({ tick, status }: { tick: number; status: Status })
             </span>
           </label>
         )}
+        <label className="setting">
+          <input
+            type="checkbox"
+            checked={s.snapshot_zip !== false}
+            {...act("settings.save")}
+            disabled={busy}
+            onChange={(e) => change({ snapshot_zip: e.target.checked })}
+          />
+          <span>
+            <b>Keep released versions in one archive per document</b>
+            <span className="muted small">
+              Every released version of every team document is kept under the
+              team folder's hidden .kalka/snapshots. On: one zip per document.
+              Off: one plain file per version. Only how this computer stores
+              them; kalka reads both.
+            </span>
+          </span>
+        </label>
       </div>
       <h2>Updates</h2>
       <UpdatesSection s={s} busy={busy} change={change} tick={tick} />

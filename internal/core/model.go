@@ -52,6 +52,12 @@ type DocView struct {
 	// a file in a team's folder is not shared (spec 14).
 	Scope    string `json:"scope"`
 	Mismatch string `json:"mismatch,omitempty"`
+	// Kind is blueprint, seed or domain; Keys the kalka_ keys as the file
+	// holds them; KeyEdits those changed by hand since the release, which
+	// a release refuses (spec 6.20).
+	Kind     string            `json:"kind"`
+	Keys     map[string]string `json:"keys"`
+	KeyEdits []string          `json:"key_edits,omitempty"`
 	// Traces are the body's trace blocks; Refs the references in them, as
 	// the reader's plugins resolved them.
 	Traces []TraceView        `json:"traces"`
@@ -216,8 +222,14 @@ func (d *Node) docView(_ context.Context, path string, doc *bp.Document, snapsho
 	v.Traces, v.Refs = d.refViews(doc, func() { d.bus.Publish(BusEvent{Type: "refs", Data: map[string]string{"path": rel}}) })
 	v.LogLead = strings.TrimSpace(bp.Normalize(strings.Join(doc.Lead(), "")))
 
+	v.Kind, v.Keys = doc.Kind(), doc.Frontmatter().KalkaKeys()
 	if snapshot == 0 {
 		v.Team = d.teamDocState(path, doc)
+		if h, err := d.heldAt(path); err == nil && v.KalkaID != "" {
+			if rel, ok := d.releasedOf(path, doc, merge.Releases(entriesOf(doc), v.KalkaID, h.team())); ok {
+				v.KeyEdits = bp.KeyEdits(doc, rel)
+			}
+		}
 	}
 	var incorp map[string]int64
 	v.Domain, incorp = d.domainInfo(path, doc, snapshot)

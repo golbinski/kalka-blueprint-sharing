@@ -17,6 +17,9 @@ const (
 	KindNotShared    = "not-shared"
 	KindDisputed     = "disputed"
 	KindDomainExists = "domain-exists"
+	// KindKeyEdited: a release refused over kalka_ keys changed by hand
+	// (spec 6.20).
+	KindKeyEdited = "kalka-key-edited"
 	// KindNoApproval: seeds, domain documents and tombstones have no
 	// approval state (spec 6.18).
 	KindNoApproval = "no-approval"

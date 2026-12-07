@@ -362,21 +362,26 @@ func cmdJoin(args []string, stdout, stderr io.Writer) int {
 	return exitOK
 }
 
-// cmdPublish implements `kalka publish <file> [--team <t>] [-m <note>]`
-// (spec 20.1): a Personal document moves into a team with its first
-// release.
+// cmdPublish implements `kalka publish <file> [--team <t>] [-m <note>]
+// [--as blueprint|domain [--name <domain>] [--parent <pin>]…]` (spec
+// 20.1, 6.20): a Personal document moves into a team with its first
+// release, as the kind given.
 func cmdPublish(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("publish", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	asJSON := fs.Bool("json", false, "print JSON")
 	team := fs.String("team", "", "the team to publish to (default: your only team)")
 	note := fs.String("m", "", "a note for the release")
+	kind := fs.String("as", "", "publish as a blueprint or a domain")
+	domain := fs.String("name", "", "with --as domain: the domain's name")
+	var parents strList
+	fs.Var(&parents, "parent", "a parent's kalka_id or a domain pin; repeat for several")
 	pos, err := parseInterspersed(fs, args)
 	if err != nil {
 		return exitUsage
 	}
-	if len(pos) != 1 {
-		fmt.Fprintf(stderr, "usage: %s publish <file> [--team <name>] [-m <note>] [--json]\n", name.Binary)
+	if len(pos) != 1 || (*kind == "" && (*domain != "" || len(parents) > 0)) {
+		fmt.Fprintf(stderr, "usage: %s publish <file> [--team <name>] [-m <note>] [--as blueprint|domain [--name <domain>] [--parent <id|pin>]…] [--json]\n", name.Binary)
 		return exitUsage
 	}
 	c, code := daemonFor(*asJSON, stdout, stderr)
@@ -385,7 +390,7 @@ func cmdPublish(args []string, stdout, stderr io.Writer) int {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	r, err := c.Publish(ctx, absPath(pos[0]), *team, *note)
+	r, err := c.Publish(ctx, absPath(pos[0]), *team, *note, core.PublishAs{Kind: *kind, Name: *domain, Parents: parents})
 	if err != nil {
 		return failWith(*asJSON, stdout, stderr, err)
 	}

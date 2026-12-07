@@ -251,12 +251,24 @@ func (d *Node) Archive(path string, archived bool) error {
 				}
 			}
 		}
-		if archived {
-			err = bp.Archive(doc, d.now())
-		} else {
-			err = bp.Unarchive(doc)
+		change := func(doc *bp.Document) ([]string, error) {
+			if archived {
+				return []string{bp.KeyArchived}, bp.Archive(doc, d.now())
+			}
+			return []string{bp.KeyArchived}, bp.Unarchive(doc)
 		}
-		if err != nil {
+		note := map[bool]string{true: "archived", false: "unarchived"}[archived]
+		// A team document: the change is released, as kalka's own.
+		if doc.KalkaID() != "" {
+			if _, ok := d.teamDirAt(f.Path); ok {
+				if _, err := d.release(f.Path, relOpts{mode: modeRelease, note: note, edit: change}); err != nil {
+					return err
+				}
+				d.logf("%s %s", note, f.Path)
+				return nil
+			}
+		}
+		if _, err = change(doc); err != nil {
 			return err
 		}
 		err = d.Store.Update(f, doc)
@@ -266,15 +278,7 @@ func (d *Node) Archive(path string, archived bool) error {
 		if err != nil {
 			return err
 		}
-		note := map[bool]string{true: "archived", false: "unarchived"}[archived]
 		d.logf("%s %s", note, f.Path)
-		if doc.KalkaID() != "" {
-			if _, ok := d.teamDirAt(f.Path); ok {
-				if _, err := d.Release(f.Path, note, nil); err != nil {
-					return fmt.Errorf("%s, but the release failed: %v", note, err)
-				}
-			}
-		}
 		return nil
 	}
 }

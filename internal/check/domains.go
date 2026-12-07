@@ -4,42 +4,49 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"regexp"
 	"sort"
-	"strconv"
 	"strings"
 
 	bp "github.com/golbinski/kalka/internal/blueprint"
+	"github.com/golbinski/kalka/internal/store"
 )
 
-// Folder is a Domains read from files and folders: a version is its
-// snapshot `*@v<N>.md` first, then a domain document whose kalka_version
-// is that version (spec 12.4, 18.2). A document without kalka_team serves
-// any team, so a repository's copy can be named with --domain.
+// Folder is a Domains read from files and folders: a version of a domain
+// is its snapshot under the team folder's .kalka/snapshots/ (spec 6.19),
+// or the live document when its plan is that version's (spec 12.4, 18.2).
+// A version counts only as the file's releases say (FileReleases), and a
+// snapshot only when its plan is that release's. A document without
+// kalka_team serves any team, so a repository's copy can be named with
+// --domain; with no releases at all, the live file stands for the version
+// it names.
 //
 // It also serves the plan graph (Docs) from every document it read, and a
-// domain's children (Siblings).
+// domain's children (Siblings). Parents and children are read as released
+// (spec 6.19): when a live file's plan differs from its latest release,
+// that release's snapshot stands for it.
 type Folder struct {
 	byKey    map[string]map[int64]found
 	byID     map[string]*bp.Document
 	children map[string][]*bp.Document
 	seen     map[string]bool
+	snapDirs map[string]string
 	// searched: a folder or document was read beyond the files checked,
 	// so a plan node missing here is missing, not merely not given.
 	searched bool
 }
 
+// found is one version: a live file, or a snapshot's bytes.
 type found struct {
-	path     string
-	snapshot bool
+	path string
+	raw  []byte
 }
 
-var snapVersionRe = regexp.MustCompile(`(?i)@v([1-9][0-9]*)\.md$`)
+func (x found) snapshot() bool { return x.raw != nil }
 
 // NewFolder reads the domain documents under the paths, files or folders.
 // Unreadable files are skipped.
 func NewFolder(paths ...string) *Folder {
-	f := &Folder{byKey: map[string]map[int64]found{}, byID: map[string]*bp.Document{}, children: map[string][]*bp.Document{}, seen: map[string]bool{}}
+	f := &Folder{byKey: map[string]map[int64]found{}, byID: map[string]*bp.Document{}, children: map[string][]*bp.Document{}, seen: map[string]bool{}, snapDirs: map[string]string{}}
 	for _, p := range paths {
 		st, err := os.Stat(p)
 		if err != nil {
@@ -72,6 +79,48 @@ func NewFolder(paths ...string) *Folder {
 // Add reads one more file into the folder.
 func (f *Folder) Add(path string) { f.add(path) }
 
+// snapshots is the snapshot store of the team folder holding path: the
+// nearest folder above it with a .kalka folder. Read explicitly, since
+// the walk skips dot-folders.
+func (f *Folder) snapshots(path string) (store.Snapshots, bool) {
+	dir := filepath.Dir(path)
+	if sd, ok := f.snapDirs[dir]; ok {
+		return store.Snapshots{Dir: sd}, sd != ""
+	}
+	sd := ""
+	for d := dir; ; {
+		if st, err := os.Stat(filepath.Join(d, ".kalka")); err == nil && st.IsDir() {
+			sd = store.SnapshotDir(d)
+			break
+		}
+		up := filepath.Dir(d)
+		if up == d {
+			break
+		}
+		d = up
+	}
+	f.snapDirs[dir] = sd
+	return store.Snapshots{Dir: sd}, sd != ""
+}
+
+// released is doc as its latest release says (spec 6.19): itself when its
+// plan is that release's, or has no release; else that release's
+// snapshot, when one is kept with that plan; else itself.
+func (f *Folder) released(path string, doc *bp.Document) *bp.Document {
+	r, _, ok := doc.FileRelease()
+	if !ok || r.Deleted || r.Plan == doc.PlanHash() {
+		return doc
+	}
+	if sn, ok := f.snapshots(path); ok {
+		if raw, ok := sn.Get(doc.KalkaID(), r.Version); ok {
+			if snap, err := bp.Parse(raw); err == nil && snap.PlanHash() == r.Plan {
+				return snap
+			}
+		}
+	}
+	return doc
+}
+
 func (f *Folder) add(path string) {
 	if abs, err := filepath.Abs(path); err == nil {
 		path = abs
@@ -88,33 +137,58 @@ func (f *Folder) add(path string) {
 	if err != nil {
 		return
 	}
-	if id := doc.KalkaID(); id != "" && !bp.IsSnapshotName(filepath.Base(path)) && !doc.IsDomain() {
+	if id := strings.ToLower(doc.KalkaID()); id != "" && !doc.IsDomain() {
 		if _, dup := f.byID[id]; !dup {
-			f.byID[id] = doc
-			if p := doc.PlanParent(); p != "" {
-				f.children[p] = append(f.children[p], doc)
+			rel := f.released(path, doc)
+			f.byID[id] = rel
+			if p := strings.ToLower(doc.PlanParent()); p != "" {
+				f.children[p] = append(f.children[p], rel)
 			}
 		}
 	}
 	if !doc.IsDomain() || doc.DomainName() == "" {
 		return
 	}
-	v, snap := doc.DomainVersion(), false
-	if m := snapVersionRe.FindStringSubmatch(filepath.Base(path)); m != nil {
-		v, _ = strconv.ParseInt(m[1], 10, 64)
-		snap = true
+	k := doc.Team() + "/" + doc.DomainName()
+	put := func(v int64, x found) {
+		if f.byKey[k] == nil {
+			f.byKey[k] = map[int64]found{}
+		}
+		if old, ok := f.byKey[k][v]; ok {
+			// A snapshot wins over a live file; between equals, the first path.
+			if old.snapshot() != x.snapshot() {
+				if old.snapshot() {
+					return
+				}
+			} else if old.path <= x.path {
+				return
+			}
+		}
+		f.byKey[k][v] = x
 	}
-	if v == 0 {
+	releases := doc.FileReleases()
+	if len(releases) == 0 {
+		if v := doc.DomainVersion(); v > 0 {
+			put(v, found{path: path})
+		}
 		return
 	}
-	k := doc.Team() + "/" + doc.DomainName()
-	if f.byKey[k] == nil {
-		f.byKey[k] = map[int64]found{}
+	sn, hasSnaps := f.snapshots(path)
+	for _, r := range releases {
+		if r.Deleted {
+			continue
+		}
+		if r.Plan == doc.PlanHash() {
+			put(r.Version, found{path: path})
+			continue
+		}
+		if !hasSnaps {
+			continue
+		}
+		if raw, ok := sn.Get(doc.KalkaID(), r.Version); ok && store.PlanHashOf(raw) == r.Plan {
+			put(r.Version, found{path: path, raw: raw})
+		}
 	}
-	if old, ok := f.byKey[k][v]; ok && (old.snapshot || !snap) && old.path <= path {
-		return // a snapshot wins; between equals, the first path
-	}
-	f.byKey[k][v] = found{path, snap}
 }
 
 // versions are those of team/domain, and of a document naming no team.
@@ -134,9 +208,12 @@ func (f *Folder) Version(team, domain string, v int64) *bp.Document {
 	if !ok {
 		return nil
 	}
-	raw, err := os.ReadFile(x.path)
-	if err != nil {
-		return nil
+	raw := x.raw
+	if raw == nil {
+		var err error
+		if raw, err = os.ReadFile(x.path); err != nil {
+			return nil
+		}
 	}
 	doc, err := bp.Parse(raw)
 	if err != nil {

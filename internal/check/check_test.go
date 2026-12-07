@@ -1,12 +1,17 @@
 package check
 
 import (
+	"crypto/ed25519"
+	"crypto/sha256"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	bp "github.com/golbinski/kalka/internal/blueprint"
+	"github.com/golbinski/kalka/internal/store"
 )
 
 func domainFile(t *testing.T, path, team string, v int, text string) {
@@ -21,22 +26,68 @@ func domainFile(t *testing.T, path, team string, v int, text string) {
 	}
 }
 
-// A version is its snapshot first, then a live document of that version;
-// a document naming no team serves any team (spec 12.4, 18.2).
+// released writes doc to path with a release of version v added, signed
+// by its owner, and keeps the plan as the team's snapshot of v.
+func released(t *testing.T, teamDir, path string, doc *bp.Document, v int64) {
+	t.Helper()
+	seed := sha256.Sum256([]byte("ewa"))
+	key := ed25519.NewKeyFromSeed(seed[:])
+	sign := bp.Signer{Fn: func(m []byte) []byte { return ed25519.Sign(key, m) }}
+	doc.SetFrontmatter(bp.KeyVersion, strconv.FormatInt(v, 10))
+	r, err := bp.NewRelease(doc, "ewa@example.org", time.Date(2026, 11, 25, 9, int(v), 0, 0, time.UTC), v, false, nil, "", sign)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := doc.AddEntry(r); err != nil {
+		t.Fatal(err)
+	}
+	plan, err := store.PlanOnly(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := (store.Snapshots{Dir: store.SnapshotDir(teamDir), Zip: v%2 == 1}).Put(doc.KalkaID(), v, plan); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, doc.Bytes(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A version is the team's snapshot of it, or the live document when it
+// holds that release's plan; unreleased edits stand for no version, and a
+// document naming no team serves any team (spec 6.19, 12.4, 18.2).
 func TestFolderVersions(t *testing.T) {
-	dir := t.TempDir()
-	domainFile(t, filepath.Join(dir, "lending-loans-domain.md"), "lending", 2, "live two")
-	domainFile(t, filepath.Join(dir, "lending-loans-domain@v1.md"), "lending", 1, "kept one")
-	domainFile(t, filepath.Join(dir, "lending-loans-domain@v2.md"), "lending", 2, "kept two")
-	f := NewFolder(dir)
+	team := filepath.Join(t.TempDir(), "lending")
+	path := filepath.Join(team, "loans", "lending-loans-domain.md")
+	os.MkdirAll(filepath.Dir(path), 0o755)
+	doc, err := bp.Parse([]byte("---\nkalka_kind: domain\nkalka_id: 6b1f0c2e-8a7d-4e3b-9f51-0d2c4a6e8b13\nkalka_team: lending\nkalka_owner: ewa@example.org\nkalka_domain: loans\n---\n# Loans\n\nkept one\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	released(t, team, path, doc, 1)
+	doc, _ = bp.Parse([]byte(strings.Replace(string(doc.Bytes()), "kept one", "kept two", 1)))
+	released(t, team, path, doc, 2)
+	// An edit not released yet.
+	os.WriteFile(path, []byte(strings.Replace(string(doc.Bytes()), "kept two", "live draft", 1)), 0o644)
+
+	f := NewFolder(filepath.Dir(team))
 	if got := f.Latest("lending", "loans"); got != 2 {
 		t.Fatalf("latest %d", got)
 	}
-	if d := f.Version("lending", "loans", 2); d == nil || !strings.Contains(d.Body(), "kept two") {
-		t.Fatal("v2 is not the snapshot")
+	for v, want := range map[int64]string{1: "kept one", 2: "kept two"} {
+		if d := f.Version("lending", "loans", v); d == nil || !strings.Contains(d.Body(), want) {
+			t.Fatalf("v%d is not the snapshot", v)
+		}
 	}
 	if f.Version("lending", "loans", 3) != nil || f.Version("desk", "loans", 1) != nil {
 		t.Fatal("found what is not there")
+	}
+	// A snapshot whose plan is not the release's does not count.
+	sn := store.Snapshots{Dir: store.SnapshotDir(team)}
+	forged, _ := sn.Get("6b1f0c2e-8a7d-4e3b-9f51-0d2c4a6e8b13", 1)
+	sn.Put("6b1f0c2e-8a7d-4e3b-9f51-0d2c4a6e8b13", 1, []byte(strings.Replace(string(forged), "kept one", "forged", 1)))
+	if NewFolder(team).Version("lending", "loans", 1) != nil {
+		t.Fatal("a forged snapshot counts")
 	}
 
 	repo := t.TempDir()

@@ -14,7 +14,7 @@ import (
 )
 
 // copyCorpus copies testdata/check/corpus into dir and returns the
-// blueprints in it (snapshots left out).
+// documents in it (the older domain version left out).
 func copyCorpus(t *testing.T, dir string) []string {
 	t.Helper()
 	src := filepath.Join("..", "..", "testdata", "check", "corpus")
@@ -33,7 +33,7 @@ func copyCorpus(t *testing.T, dir string) []string {
 		if err := os.WriteFile(dst, raw, 0o644); err != nil {
 			return err
 		}
-		if !bp.IsSnapshotName(p) {
+		if !strings.Contains(filepath.Base(p), "@v") {
 			docs = append(docs, dst)
 		}
 		return nil

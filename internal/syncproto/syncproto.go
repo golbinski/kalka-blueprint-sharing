@@ -86,19 +86,43 @@ type InvItem struct {
 	Pending bool `json:"pending,omitempty"`
 }
 
-// TeamInv carries the sender's inventory.
-type TeamInv struct {
-	Type  string    `json:"type"`
-	Team  string    `json:"team"`
-	Items []InvItem `json:"items"`
+// SnapItem names one kept released version of a document (spec 6.19,
+// 20.3): its kalka_id, the version and the plan hash. Versions replicate
+// one by one, whatever the local storage format.
+type SnapItem struct {
+	ID      string `json:"id"`
+	Version int64  `json:"v"`
+	Plan    string `json:"plan"`
 }
 
-// TeamWant names the documents the sender wants; each follows as a
-// team_doc.
+// TeamInv carries the sender's inventory: its documents, and the released
+// versions it keeps of them that count in their chains.
+type TeamInv struct {
+	Type  string     `json:"type"`
+	Team  string     `json:"team"`
+	Items []InvItem  `json:"items"`
+	Snaps []SnapItem `json:"snaps,omitempty"`
+}
+
+// TeamWant names the documents the sender wants, each to follow as a
+// team_doc, and the versions, each to follow as a team_snap after the
+// documents.
 type TeamWant struct {
-	Type string   `json:"type"`
-	Team string   `json:"team"`
-	IDs  []string `json:"ids"`
+	Type  string     `json:"type"`
+	Team  string     `json:"team"`
+	IDs   []string   `json:"ids"`
+	Snaps []SnapItem `json:"snaps,omitempty"`
+}
+
+// TeamSnap is one wanted version: the plan only. An empty Content means
+// unavailable.
+type TeamSnap struct {
+	Type    string `json:"type"`
+	Team    string `json:"team"`
+	KalkaID string `json:"kalka_id"`
+	Version int64  `json:"v"`
+	Plan    string `json:"plan"`
+	Content string `json:"content"`
 }
 
 // TeamDoc is one wanted document. An empty Content means unavailable: the
@@ -115,7 +139,7 @@ type TeamDoc struct {
 // known are the message types of protocol version 1. Any other type is
 // one of a newer kalka, and is ignored (spec 9.5).
 var known = map[string]bool{"hello": true, "auth": true, "bye": true, "keepalive": true,
-	"team_sync": true, "team_log": true, "team_inv": true, "team_want": true, "team_doc": true}
+	"team_sync": true, "team_log": true, "team_inv": true, "team_want": true, "team_doc": true, "team_snap": true}
 
 // Known reports whether typ is a message type this kalka speaks.
 func Known(typ string) bool { return known[typ] }

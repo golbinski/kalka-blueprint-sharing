@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unicode"
 
@@ -136,6 +137,9 @@ type Event struct {
 // Store is one blueprint folder.
 type Store struct {
 	dir string
+	// snapZip: new snapshot versions are written to one zip per document
+	// (the default), else as plain files (spec 6.19).
+	snapZip atomic.Bool
 
 	mu    sync.Mutex
 	index map[string]*Info    // by absolute path
@@ -161,6 +165,7 @@ func Open(dir string) (*Store, error) {
 		return nil, fmt.Errorf("%s is not a folder", abs)
 	}
 	s := &Store{dir: abs, index: map[string]*Info{}, own: map[string][32]byte{}, locks: map[string]chan struct{}{}, subs: map[chan Event]struct{}{}}
+	s.snapZip.Store(true)
 	s.scan(abs, nil)
 	return s, nil
 }
@@ -176,7 +181,7 @@ func ignored(name string, isDir bool) bool {
 	if isDir {
 		return false
 	}
-	return !strings.EqualFold(filepath.Ext(name), ".md") || bp.IsSnapshotName(name)
+	return !strings.EqualFold(filepath.Ext(name), ".md")
 }
 
 // dirsUnder lists root and the folders below it that are not ignored.
@@ -693,42 +698,93 @@ func (s *Store) Forget(path string) {
 	}
 }
 
-// SaveSnapshot keeps version v of the live domain document at path beside
-// it, as `<name>@v<N>.md` (spec 6.12). The index never lists snapshots.
-// An existing snapshot of that version is left alone: a version's plan
-// never changes.
-func (s *Store) SaveSnapshot(live string, v int64, doc *bp.Document) (string, error) {
-	p := bp.SnapshotPath(live, v)
-	if _, err := os.Stat(p); err == nil {
-		return p, nil
+// SetSnapshotZip says how new snapshot versions are written: one zip per
+// document, or plain files. Readers accept both.
+func (s *Store) SetSnapshotZip(on bool) { s.snapZip.Store(on) }
+
+// SnapshotsOf is the snapshot store of the team folder named team (spec
+// 6.19); Personal has none.
+func (s *Store) SnapshotsOf(team string) (Snapshots, bool) {
+	if team == "" || strings.EqualFold(team, PersonalDir) {
+		return Snapshots{}, false
 	}
-	return p, fsutil.WriteAtomic(p, doc.Bytes(), nil)
+	return Snapshots{Dir: SnapshotDir(filepath.Join(s.dir, team)), Zip: s.snapZip.Load()}, true
 }
 
-// Snapshots lists the versions kept beside the live domain document at
-// path, ascending.
-func (s *Store) Snapshots(live string) []int64 {
-	base := strings.TrimSuffix(live, filepath.Ext(live))
-	matches, _ := filepath.Glob(globEscape(base) + "@v*.md")
-	var out []int64
-	for _, m := range matches {
-		var v int64
-		if _, err := fmt.Sscanf(strings.TrimPrefix(m, base+"@v"), "%d.md", &v); err == nil && v > 0 && bp.SnapshotPath(live, v) == m {
-			out = append(out, v)
-		}
-	}
-	slices.Sort(out)
-	return out
+// SnapshotsAt is the snapshot store of the team folder at teamDir.
+func (s *Store) SnapshotsAt(teamDir string) Snapshots {
+	return Snapshots{Dir: SnapshotDir(teamDir), Zip: s.snapZip.Load()}
 }
 
-// Snapshot reads version v of the live domain document at path.
-func (s *Store) Snapshot(live string, v int64) (*bp.Document, error) {
-	raw, err := os.ReadFile(bp.SnapshotPath(live, v))
+// snapsFor is the snapshot store and the kalka_id of the live document at
+// path, when it lies in a team folder and has an id.
+func (s *Store) snapsFor(live string, doc *bp.Document) (Snapshots, string, bool) {
+	live, inside := s.Contains(live)
+	if !inside {
+		return Snapshots{}, "", false
+	}
+	rel, err := filepath.Rel(s.dir, live)
 	if err != nil {
-		if errors.Is(err, fs.ErrNotExist) {
-			return nil, fmt.Errorf("version %d is not kept here", v)
+		return Snapshots{}, "", false
+	}
+	sn, ok := s.SnapshotsOf(ScopeOf(rel))
+	if !ok {
+		return Snapshots{}, "", false
+	}
+	id := ""
+	if doc != nil {
+		id = doc.KalkaID()
+	} else {
+		s.mu.Lock()
+		if in := s.index[live]; in != nil {
+			id = in.KalkaID
 		}
-		return nil, err
+		s.mu.Unlock()
+		if id == "" {
+			if raw, err := os.ReadFile(live); err == nil {
+				if d, err := bp.Parse(raw); err == nil {
+					id = d.KalkaID()
+				}
+			}
+		}
+	}
+	return sn, id, id != ""
+}
+
+// SaveSnapshot keeps version v of the document at live, its plan only,
+// under its team's .kalka/snapshots/ by kalka_id (spec 6.19). A version
+// already kept with another plan is replaced: the caller passes only a
+// release that counts.
+func (s *Store) SaveSnapshot(live string, v int64, doc *bp.Document) error {
+	sn, id, ok := s.snapsFor(live, doc)
+	if !ok {
+		return nil
+	}
+	raw, err := PlanOnly(doc)
+	if err != nil {
+		return err
+	}
+	return sn.Put(id, v, raw)
+}
+
+// Snapshots lists the versions kept of the document at live, ascending.
+func (s *Store) Snapshots(live string) []int64 {
+	sn, id, ok := s.snapsFor(live, nil)
+	if !ok {
+		return nil
+	}
+	return sn.Versions(id)
+}
+
+// Snapshot reads version v of the document at live.
+func (s *Store) Snapshot(live string, v int64) (*bp.Document, error) {
+	sn, id, ok := s.snapsFor(live, nil)
+	if !ok {
+		return nil, fmt.Errorf("version %d is not kept here", v)
+	}
+	raw, ok := sn.Get(id, v)
+	if !ok {
+		return nil, fmt.Errorf("version %d is not kept here", v)
 	}
 	return bp.Parse(raw)
 }
@@ -742,9 +798,4 @@ func (s *Store) FindDomain(team, domain string) []Info {
 		}
 	}
 	return out
-}
-
-func globEscape(p string) string {
-	r := strings.NewReplacer("*", "[*]", "?", "[?]", "[", "[[]")
-	return r.Replace(p)
 }

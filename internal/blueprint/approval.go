@@ -224,6 +224,19 @@ func (d *Document) FileRelease() (r Release, at string, ok bool) {
 	return r, at, ok
 }
 
+// FileReleases are the releases that count as the file says (the rules
+// of FileApproval), in version order.
+func (d *Document) FileReleases() []Release {
+	releases, _ := d.fileEntries()
+	out := make([]Release, 0, len(releases))
+	for _, e := range releases {
+		if r, ok := e.Release(); ok {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
 // fileEntries are the release entries that count as the file says, by
 // version, and the document's other entries, both without the history a
 // transfer brought.

@@ -199,7 +199,8 @@ func (d *Node) domainRef(doc *bp.Document) *DomainRefView {
 	return v
 }
 
-// DocumentAt is Document for a kept version of a domain document.
+// DocumentAt is Document for a kept version of a team document (spec
+// 6.19).
 func (d *Node) DocumentAt(ctx context.Context, path string, version int64) (*DocView, error) {
 	if version <= 0 {
 		return d.Document(ctx, path)
@@ -207,9 +208,6 @@ func (d *Node) DocumentAt(ctx context.Context, path string, version int64) (*Doc
 	f, err := d.Store.Load(d.resolve(path))
 	if err != nil {
 		return nil, err
-	}
-	if !f.Doc.IsDomain() {
-		return nil, fmt.Errorf("%s is not a domain document; only domain documents keep versions", f.Path)
 	}
 	snap, err := d.Store.Snapshot(f.Path, version)
 	if err != nil {
@@ -219,46 +217,57 @@ func (d *Node) DocumentAt(ctx context.Context, path string, version int64) (*Doc
 }
 
 // storeDomains reads domain versions for the checker from the documents
-// held here, as check.Folder reads them from files: a version's snapshot
-// first, then the live document when it is that version (spec 12.4).
+// held here, exactly as check.Folder reads them from files (spec 6.19,
+// 12.4): a version is the snapshot of a release that counts as the file
+// says, or a live document holding that release's plan, or a document
+// with no releases standing for the version it names. A snapshot wins
+// over a live file; between equals, the first path.
 type storeDomains struct{ d *Node }
 
-func (s storeDomains) live(team, domain string) *bp.Document {
-	docs := s.d.Store.FindDomain(team, domain)
-	if len(docs) == 0 {
-		return nil
+// versions maps each version of team/domain held here to its document.
+func (s storeDomains) versions(team, domain string) map[int64]*bp.Document {
+	out := map[int64]*bp.Document{}
+	snap := map[int64]bool{}
+	put := func(v int64, doc *bp.Document, isSnap bool) {
+		if _, ok := out[v]; ok && (snap[v] || !isSnap) {
+			return
+		}
+		out[v], snap[v] = doc, isSnap
 	}
-	f, err := s.d.Store.Load(docs[0].Path)
-	if err != nil {
-		return nil
+	for _, in := range s.d.Store.FindDomain(team, domain) {
+		f, err := s.d.Store.Load(in.Path)
+		if err != nil {
+			continue
+		}
+		releases := f.Doc.FileReleases()
+		if len(releases) == 0 {
+			if v := f.Doc.DomainVersion(); v > 0 {
+				put(v, f.Doc, false)
+			}
+			continue
+		}
+		for _, r := range releases {
+			switch {
+			case r.Deleted:
+			case r.Plan == f.Doc.PlanHash():
+				put(r.Version, f.Doc, false)
+			default:
+				if sd, err := s.d.Store.Snapshot(f.Path, r.Version); err == nil && sd.PlanHash() == r.Plan {
+					put(r.Version, sd, true)
+				}
+			}
+		}
 	}
-	return f.Doc
+	return out
 }
 
 func (s storeDomains) Version(team, domain string, v int64) *bp.Document {
-	docs := s.d.Store.FindDomain(team, domain)
-	if len(docs) == 0 {
-		return nil
-	}
-	if snap, err := s.d.Store.Snapshot(docs[0].Path, v); err == nil && snap != nil {
-		return snap
-	}
-	if doc := s.live(team, domain); doc != nil && doc.DomainVersion() == v {
-		return doc
-	}
-	return nil
+	return s.versions(team, domain)[v]
 }
 
 func (s storeDomains) Latest(team, domain string) int64 {
-	docs := s.d.Store.FindDomain(team, domain)
-	if len(docs) == 0 {
-		return 0
-	}
 	var latest int64
-	if doc := s.live(team, domain); doc != nil {
-		latest = doc.DomainVersion()
-	}
-	for _, v := range s.d.Store.Snapshots(docs[0].Path) {
+	for v := range s.versions(team, domain) {
 		latest = max(latest, v)
 	}
 	return latest

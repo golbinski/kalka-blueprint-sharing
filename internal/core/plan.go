@@ -75,7 +75,7 @@ func (s storeDocs) ByID(id string) *bp.Document {
 	if err != nil {
 		return nil
 	}
-	return f.Doc
+	return s.d.released(f.Path, f.Doc)
 }
 
 func (s storeDocs) Children(id string) []*bp.Document {
@@ -85,10 +85,26 @@ func (s storeDocs) Children(id string) []*bp.Document {
 			continue
 		}
 		if f, err := s.d.Store.Load(in.Path); err == nil {
-			out = append(out, f.Doc)
+			out = append(out, s.d.released(f.Path, f.Doc))
 		}
 	}
 	return out
+}
+
+// released is the document at path as its latest release says (spec
+// 6.19), as check.Folder reads it: itself when its plan is that release's
+// or it has none, else that release's snapshot when kept. A non-owner's
+// stray edits, or the owner's unreleased ones, never reach what others'
+// documents are checked against.
+func (d *Node) released(path string, doc *bp.Document) *bp.Document {
+	r, _, ok := doc.FileRelease()
+	if !ok || r.Deleted || r.Plan == doc.PlanHash() {
+		return doc
+	}
+	if snap, err := d.Store.Snapshot(path, r.Version); err == nil && snap.PlanHash() == r.Plan {
+		return snap
+	}
+	return doc
 }
 
 func (d *Node) crumb(doc *bp.Document) Crumb {

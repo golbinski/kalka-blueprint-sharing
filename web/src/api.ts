@@ -90,6 +90,8 @@ export interface Settings {
   notifications?: boolean
   keep_running_on_close?: boolean
   auto_update?: boolean
+  /** Released versions as one zip per document (default) or plain files (spec 6.19). */
+  snapshot_zip?: boolean
   start_at_login?: boolean
   start_at_login_available?: boolean
   start_at_login_error?: string
@@ -494,6 +496,12 @@ export interface Doc {
   /** "personal" or the name of the team whose folder holds the file. */
   scope: string
   mismatch?: string
+  /** blueprint, seed or domain. */
+  kind: string
+  /** The kalka_ keys as the file holds them (spec 6.20). */
+  keys: Record<string, string>
+  /** kalka_ keys changed by hand since the release: a release refuses them. */
+  key_edits?: string[]
   traces: Trace[]
   refs: Record<string, RefView>
   seed?: { parent?: string; parent_rel?: string; parent_title?: string }
@@ -741,6 +749,28 @@ export interface ReassignResult {
   /** Set when no other member was reached before signing. */
   warning?: string
 }
+/** What Publish to team asks of a Personal document (spec 6.20). */
+export interface PublishAs {
+  kind?: 'blueprint' | 'domain'
+  name?: string
+  parents?: string[]
+}
+
+/** A change of kalka_ keys (spec 6.20); a field left out is kept. */
+export interface MetaChange {
+  parents?: string[]
+  set_parent?: boolean
+  issue?: string
+  reference?: string
+}
+
+export interface MetaResult {
+  path: string
+  /** The release carrying the change; absent in Personal. */
+  version?: number
+  keys: string[]
+}
+
 export interface PublishResult {
   path: string
   team: string
@@ -959,7 +989,11 @@ export const api = {
     call<Reassigned[] | null>('GET', `/api/teams/${enc(team)}/removal?email=${enc(email)}`).then((l) => l ?? []),
   removeMember: (team: string, email: string) => call<Team>('POST', `/api/teams/${enc(team)}/remove`, { email }),
   setOwner: (team: string, email: string, owner: boolean) => call<Team>('POST', `/api/teams/${enc(team)}/owners`, { email, owner }),
-  publish: (path: string, note = '', team = '') => call<PublishResult>('POST', '/api/publish', { path, team, note }),
+  publish: (path: string, note = '', team = '', as: PublishAs = {}) => call<PublishResult>('POST', '/api/publish', { path, team, note, as }),
+  meta: (path: string, change: MetaChange) => call<MetaResult>('POST', '/api/meta', { path, ...change }),
+  undoKeys: (path: string) => call<MetaResult>('POST', '/api/meta', { path, undo: true }),
+  track: (path: string, kind: 'blueprint' | 'domain', name: string, parents: string[]) =>
+    call<MetaResult>('POST', '/api/track', { path, kind, name, parents }),
   release: (path: string, note: string, incorporates: string[], takeOver = false) =>
     call<PublishResult>('POST', '/api/release', { path, note, incorporates, take_over: takeOver }),
   handoff: (path: string, email: string) => call<PublishResult>('POST', '/api/handoff', { path, email }),

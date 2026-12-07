@@ -14,6 +14,8 @@ export const ACTIONS = {
   'team.owner': 'Make team owner…, Remove as team owner… (kalka team add-owner, remove-owner)',
   'team.sync': 'Sync now (kalka team sync)',
   'doc.publish': 'Publish to team… (kalka publish)',
+  'doc.meta': 'Properties…, Undo the hand edit (kalka meta)',
+  'doc.track': 'Track… (kalka track)',
   'doc.release': 'Release vN, Take over and release… (kalka release)',
   'doc.handoff': 'Change owner… as the owner (kalka handoff)',
   'doc.reassign': 'Change owner… as team owner, Choose owner…, Give their blueprints to someone… (kalka reassign)',

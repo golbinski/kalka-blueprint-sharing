@@ -326,11 +326,14 @@ func (d *Node) replicaSetOf(h *held, only string) map[string]teamDoc {
 	return set
 }
 
-func digest(set map[string]teamDoc) string {
-	lines := make([]string, 0, len(set))
+func digest(set map[string]teamDoc, snaps []syncproto.SnapItem) string {
+	lines := make([]string, 0, len(set)+len(snaps))
 	for _, td := range set {
 		it := td.item
 		lines = append(lines, fmt.Sprintf("%s %d %s %s %t %t", it.ID, it.Version, it.Plan, it.Entries, it.Deleted, it.Pending))
+	}
+	for _, s := range snaps {
+		lines = append(lines, fmt.Sprintf("snap %s %d %s", s.ID, s.Version, s.Plan))
 	}
 	sort.Strings(lines)
 	sum := sha256.Sum256([]byte(strings.Join(lines, "\n")))
@@ -545,6 +548,8 @@ type SessionResult struct {
 	Sent        []string  `json:"sent"`
 	Refused     []Refusal `json:"refused,omitempty"`
 	Unavailable int       `json:"unavailable,omitempty"`
+	// Versions is how many released versions were kept (spec 6.19).
+	Versions int `json:"versions,omitempty"`
 	// More is set when this side wanted more documents than one session
 	// asks for; another session follows.
 	More bool `json:"more,omitempty"`
@@ -611,10 +616,12 @@ func (d *Node) exchange(ch syncproto.Channel, peer transport.Peer, team string, 
 	// only, so the initiator can bring the operations that add it.
 	known := h.isMember(peer.Email, peer.Key)
 	var set map[string]teamDoc
+	var snaps []syncproto.SnapItem
 	dg := ""
 	if known {
 		set = d.replicaSet(h)
-		dg = digest(set)
+		snaps = d.snapInventory(h, set)
+		dg = digest(set, snaps)
 	}
 	var theirs syncproto.TeamSync
 	mine := func() syncproto.TeamSync {
@@ -702,11 +709,12 @@ func (d *Node) exchange(ch syncproto.Channel, peer transport.Peer, team string, 
 		d.afterLogChange(h)
 	}
 	set = d.replicaSet(h) // the log may have changed what counts
+	snaps = d.snapInventory(h, set)
 
 	// Inventories, then wants, initiator first in each pair.
 	var inv syncproto.TeamInv
 	var tw syncproto.TeamWant
-	myInv := syncproto.TeamInv{Type: "team_inv", Team: team, Items: inventory(set)}
+	myInv := syncproto.TeamInv{Type: "team_inv", Team: team, Items: inventory(set), Snaps: snaps}
 	steps := []func() error{
 		func() error { return ch.Send(myInv) },
 		func() error { return recv("team_inv", &inv) },
@@ -723,8 +731,14 @@ func (d *Node) exchange(ch syncproto.Channel, peer transport.Peer, team string, 
 	if len(myWants) > syncproto.MaxWant {
 		myWants, res.More = myWants[:syncproto.MaxWant], true
 	}
+	mySnapWants := snapWants(set, snaps, inv.Snaps, myWants)
+	if len(mySnapWants) > syncproto.MaxWant {
+		mySnapWants, res.More = mySnapWants[:syncproto.MaxWant], true
+	}
 	steps = []func() error{
-		func() error { return ch.Send(syncproto.TeamWant{Type: "team_want", Team: team, IDs: myWants}) },
+		func() error {
+			return ch.Send(syncproto.TeamWant{Type: "team_want", Team: team, IDs: myWants, Snaps: mySnapWants})
+		},
 		func() error { return recv("team_want", &tw) },
 	}
 	if responder {
@@ -735,7 +749,7 @@ func (d *Node) exchange(ch syncproto.Channel, peer transport.Peer, team string, 
 			return res, err
 		}
 	}
-	if len(tw.IDs) > syncproto.MaxWantAccepted {
+	if len(tw.IDs) > syncproto.MaxWantAccepted || len(tw.Snaps) > syncproto.MaxWantAccepted {
 		end("invalid")
 		return res, errors.New("the peer asked for too many documents")
 	}
@@ -800,6 +814,54 @@ func (d *Node) exchange(ch syncproto.Channel, peer transport.Peer, team string, 
 	steps = []func() error{give, take}
 	if responder {
 		steps = []func() error{take, give}
+	}
+	for _, f := range steps {
+		if err := f(); err != nil {
+			return res, err
+		}
+	}
+
+	// Then the versions, checked against the chains as they stand after
+	// the documents were applied (spec 6.19, 20.3).
+	giveSnaps := func() error {
+		sn := d.snaps(h)
+		for _, s := range tw.Snaps {
+			out := syncproto.TeamSnap{Type: "team_snap", Team: team, KalkaID: s.ID, Version: s.Version, Plan: s.Plan}
+			if td, ok := set[strings.ToLower(s.ID)]; ok && !td.pending {
+				if raw, ok := sn.Get(td.item.ID, s.Version); ok && store.PlanHashOf(raw) == s.Plan {
+					out.Content = string(raw)
+				}
+			}
+			if err := ch.Send(out); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	takeSnaps := func() error {
+		for range mySnapWants {
+			if time.Since(lastSent) > syncproto.KeepaliveEvery {
+				if err := ch.Send(syncproto.Keepalive{Type: "keepalive"}); err != nil {
+					return err
+				}
+				lastSent = time.Now()
+			}
+			var s syncproto.TeamSnap
+			if err := recv("team_snap", &s); err != nil {
+				return err
+			}
+			if s.Team != team || !slices.Contains(mySnapWants, syncproto.SnapItem{ID: s.KalkaID, Version: s.Version, Plan: s.Plan}) {
+				return fmt.Errorf("%s sent a version that was not asked for", peer.Email)
+			}
+			if s.Content != "" && d.takeSnapshot(h, s) {
+				res.Versions++
+			}
+		}
+		return nil
+	}
+	steps = []func() error{giveSnaps, takeSnaps}
+	if responder {
+		steps = []func() error{takeSnaps, giveSnaps}
 	}
 	for _, f := range steps {
 		if err := f(); err != nil {
@@ -879,6 +941,11 @@ func (d *Node) applyReplica(h *held, from string, off syncproto.TeamDoc) (bool, 
 			return false, planRef
 		}
 		doc := res.Doc
+		if live != nil && res.PlanFromIncoming && !doc.Deleted() {
+			if why := identityChange(d.released(live.Path, live.Doc), doc); why != "" {
+				return refuse(in.Title(), why)
+			}
+		}
 		if doc.Deleted() {
 			if err := d.writeTombstone(h, doc, live); err != nil {
 				return refuse(in.Title(), err.Error())
@@ -911,7 +978,7 @@ func (d *Node) applyReplica(h *held, from string, off syncproto.TeamDoc) (bool, 
 		if err != nil {
 			return refuse(in.Title(), err.Error())
 		}
-		d.snapshotHead(h, path, doc)
+		d.keepSnapshots(h, path, doc)
 		d.notePushed(id)
 		d.dropPending(h, id)
 		var before *bp.Document
@@ -945,20 +1012,6 @@ func voidPlan(local, in, merged *bp.Document, team merge.Team) string {
 	return ""
 }
 
-// snapshotHead keeps the released version of a domain document beside it
-// (spec 6.12) when the file holds the head's plan.
-func (d *Node) snapshotHead(h *held, path string, doc *bp.Document) {
-	if !doc.IsDomain() {
-		return
-	}
-	ch := merge.Releases(entriesOf(doc), doc.KalkaID(), h.team())
-	if head, ok := ch.Head(); ok && head.Release.Plan == doc.PlanHash() {
-		if _, err := d.Store.SaveSnapshot(path, head.Release.Version, doc); err != nil {
-			d.logf("snapshot of %s v%d: %v", path, head.Release.Version, err)
-		}
-	}
-}
-
 // writeTombstone stores a deletion stub and moves the last full copy to
 // the team's trash (spec 20.6).
 func (d *Node) writeTombstone(h *held, stub *bp.Document, live *store.File) error {
@@ -967,6 +1020,13 @@ func (d *Node) writeTombstone(h *held, stub *bp.Document, live *store.File) erro
 	}
 	if err := fsutil.WriteAtomic(filepath.Join(tombDir(h), stub.KalkaID()+".md"), stub.Bytes(), nil); err != nil {
 		return err
+	}
+	// A deletion for the team drops the versions; a move keeps them, so
+	// pins to the source keep resolving (spec 6.19, 20.6).
+	if stub.MovedTo() == "" {
+		if err := d.snaps(h).Drop(stub.KalkaID()); err != nil {
+			d.logf("dropping the versions of %s: %v", stub.KalkaID(), err)
+		}
 	}
 	if live != nil {
 		if err := mkTech(trashDir(h)); err != nil {

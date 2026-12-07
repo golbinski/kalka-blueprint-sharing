@@ -30,7 +30,6 @@ func TestIndexFindDuplicate(t *testing.T) {
 	os.MkdirAll(filepath.Join(dir, ".hidden"), 0o755)
 	os.WriteFile(filepath.Join(dir, "sub", "a.md"), []byte(doc1), 0o644)
 	os.WriteFile(filepath.Join(dir, ".hidden", "b.md"), []byte(doc1), 0o644)
-	os.WriteFile(filepath.Join(dir, "a@v2.md"), []byte(doc1), 0o644)
 	os.WriteFile(filepath.Join(dir, "notes.txt"), []byte(doc1), 0o644)
 	s, err := Open(dir)
 	if err != nil {

@@ -105,6 +105,9 @@ func usage(w io.Writer) {
   %[1]s seed <parent> --title <t> [--from <entry id>] [-m <problem>] [--why <text>] [--json]   split off a seed
   %[1]s seed backlink <seed> --parent <file> [--from <entry>] [--json]   add a missing backlink to the seed's parent
   %[1]s promote <file> [--json]   a seed becomes a blueprint
+  %[1]s meta <file> [--parent <id|pin>]… [--no-parent] [--issue <ref>] [--reference <v>] [--json]   set kalka_ keys (a team document is released)
+  %[1]s meta <file> --undo [--json]   restore kalka_ keys edited by hand
+  %[1]s track <file> [--as blueprint|domain] [--name <domain>] [--parent <id|pin>]…   give a Personal note its kind
   %[1]s context <file> [--full | --term <name>] [--domain <path>] [--json]   what the document's work needs, for an agent
   %[1]s graph <file> [--domain <path>] [--json]     the graph canvas's lens: documents, items, open items
   %[1]s seeds [--team <t>|personal] [--json]   list the pre-backlog
@@ -112,14 +115,14 @@ func usage(w io.Writer) {
   %[1]s team create <name> | invite <email> [--expires 72h] | uninvite <id> | members | log | invites | sync
   %[1]s team remove <email> [--dry-run] | add-owner|remove-owner <email>   (any team command: --team <name>)
   %[1]s waiting [--team <t>] [--json] | --seen <file>   what only you can move forward
-  %[1]s settings [--notifications on|off] [--keep-running on|off] [--auto-update on|off] [--json]
+  %[1]s settings [--notifications on|off] [--keep-running on|off] [--auto-update on|off] [--snapshot-zip on|off] [--json]
   %[1]s update [--check] [--json]   look for a new kalka, and install it and restart (--check: only look)
   %[1]s settings --rendezvous <url|peerjs-cloud> [--force]   switch the server (teammates must switch too)
   %[1]s join <link or token> [--wait 20s]   redeem an invite
   %[1]s join --show <link or token>         what the invite is, without joining
   %[1]s join --list [--json]                joins in progress or failed, with attempts and reason
   %[1]s join --forget <id, link or token>   stop a join in progress, or clear a failed one
-  %[1]s publish <file> [--team <name>] [-m <note>]   move a Personal document into a team
+  %[1]s publish <file> [--team <name>] [-m <note>] [--as blueprint|domain [--name <d>] [--parent <p>]…]   move a Personal document into a team
   %[1]s release <file> [-m <text>] [--incorporates <id>,...]   release the next version
   %[1]s approve <file> [-m <note>] [--incorporates <id>,...] [--json]   the owner approves the plan (releasing edits first)
   %[1]s handoff <file> <email> [--json]   make another member the owner
@@ -135,7 +138,7 @@ func usage(w io.Writer) {
   %[1]s version [--json]
 
 Commands that act through kalka (team changes, join, publish, release, handoff,
-reassign, delete, copy, move, transfer, promote, export, archive, waiting --seen, settings with an
+reassign, delete, copy, move, transfer, promote, meta, track, export, archive, waiting --seen, settings with an
 option (--rendezvous alone writes config.yaml when kalka is not running), pause, resume) start it in the background when it is not running;
 --no-start or %[2]s=1 makes them fail with kind "not-running" instead. Views (status,
 teams, team members|log|invites, waiting, seeds, transfers, domains, settings, plugins,

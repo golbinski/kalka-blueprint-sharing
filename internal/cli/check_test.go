@@ -98,7 +98,8 @@ func TestCheckExplainEveryRule(t *testing.T) {
 	}
 }
 
-// A folder is searched for *.md, without snapshots or dot-directories.
+// A folder is searched for *.md, without dot-directories (where the
+// released versions are kept, spec 6.19).
 func TestCheckFolders(t *testing.T) {
 	_, out, _ := runCLI("check", "--json", "--domain", corpus, corpus)
 	var res checkOutput
@@ -107,7 +108,7 @@ func TestCheckFolders(t *testing.T) {
 	for _, f := range res.Files {
 		names = append(names, filepath.Base(f.File))
 	}
-	if got := strings.Join(names, " "); got != "clean.md errors.md hints.md lending-loans-domain.md missing-domain.md typed.md warnings.md" {
+	if got := strings.Join(names, " "); got != "clean.md errors.md hints.md lending-loans-domain.md lending-loans-domain@v1.md missing-domain.md typed.md warnings.md" {
 		t.Fatalf("files %s", got)
 	}
 }

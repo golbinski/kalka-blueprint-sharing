@@ -17,6 +17,7 @@ import { TransferDialog } from './Transfer'
 import { archiveRole } from './Issue'
 import { ApprovalBadge, ApproveDialog, approveRole, approveVersion } from './approval'
 import { ownNodes } from './Goals'
+import { KeyEditsNote, PropertiesDialog, TrackDialog, canEditProperties, untracked } from './Properties'
 import { docHref, plural, warningOf } from './util'
 
 type Panel = '' | 'owner' | 'delete' | 'take-release' | 'take-delete'
@@ -25,6 +26,7 @@ export function DocHeader({ doc, reload, onSeed, onPublish }: { doc: Doc; reload
   const [panel, setPanel] = useState<Panel>('')
   const [transfer, setTransfer] = useState<'' | 'copy' | 'move'>('')
   const [releasing, setReleasing] = useState(false)
+  const [props, setProps] = useState<'' | 'properties' | 'track'>('')
   const [approving, setApproving] = useState<'' | 'owner' | 'take-over'>('')
   const [note, setNote] = useState('')
   const [to, setTo] = useState('')
@@ -68,6 +70,8 @@ export function DocHeader({ doc, reload, onSeed, onPublish }: { doc: Doc; reload
       onSelect: () => setPanel('owner'),
     })
   }
+  if (untracked(doc)) more.push({ label: 'Track…', sub: 'check it as a blueprint or domain draft', action: 'doc.track', onSelect: () => setProps('track') })
+  else if (canEditProperties(doc)) more.push({ label: 'Properties…', sub: 'parents, issue, reference', action: 'doc.meta', onSelect: () => setProps('properties') })
   if (st.primary === 'publish' && onPublish) more.push({ label: 'Publish to team…', sub: 'for your teammates to comment on', action: 'doc.publish', onSelect: onPublish })
   if (onSeed && !dm?.viewing && !errors) more.push({ label: 'Split off a seed…', sub: 'park an idea without changing the plan', onSelect: onSeed })
   if (live && (t!.can_act || t!.team_owner) && !t!.disputed && !doc.transfer?.moving_to) {
@@ -174,6 +178,27 @@ export function DocHeader({ doc, reload, onSeed, onPublish }: { doc: Doc; reload
         )}
         <Menu label="More ▾" items={more} className="more" />
       </div>
+      <KeyEditsNote doc={doc} reload={reload} />
+      {props === 'properties' && (
+        <PropertiesDialog
+          doc={doc}
+          onClose={() => setProps('')}
+          onDone={() => {
+            setProps('')
+            reload()
+          }}
+        />
+      )}
+      {props === 'track' && (
+        <TrackDialog
+          doc={doc}
+          onClose={() => setProps('')}
+          onDone={() => {
+            setProps('')
+            reload()
+          }}
+        />
+      )}
 
       {panel === 'owner' && t && (
         <form

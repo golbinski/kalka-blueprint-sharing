@@ -2,7 +2,6 @@ package blueprint
 
 import (
 	"fmt"
-	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -36,7 +35,6 @@ var (
 	// (spec 6.12).
 	domainNameRe = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*(?:\.[a-z0-9][a-z0-9-]*)*$`)
 	domainRefRe  = regexp.MustCompile(`^([a-z0-9][a-z0-9-]*)/([a-z0-9][a-z0-9-]*(?:\.[a-z0-9][a-z0-9-]*)*)@v([1-9][0-9]{0,17})$`)
-	snapshotRe   = regexp.MustCompile(`(?i)@v[1-9][0-9]*\.md$`)
 )
 
 // IsDomain reports `kalka_kind: domain`.
@@ -139,17 +137,6 @@ func DomainList(v string) []string {
 		return nil
 	}
 	return []string{v}
-}
-
-// IsSnapshotName reports a domain snapshot's file name, `*@v<N>.md`
-// (spec 6.12, 14).
-func IsSnapshotName(name string) bool { return snapshotRe.MatchString(name) }
-
-// SnapshotPath is where version v of the live domain document at path is
-// kept: `<name>@v<N>.md` beside it.
-func SnapshotPath(live string, v int64) string {
-	base := strings.TrimSuffix(live, filepath.Ext(live))
-	return fmt.Sprintf("%s@v%d.md", base, v)
 }
 
 // domainProblems checks the frontmatter of a domain document.
