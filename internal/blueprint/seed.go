@@ -266,3 +266,22 @@ func (d *Document) graphProblems() []Problem {
 	}
 	return out
 }
+
+// ParentFix is a fix replacing the item old of kalka_parent with repl,
+// or nil when the line does not hold it.
+func (d *Document) ParentFix(old, repl string) *Fix {
+	if d.fm == nil {
+		return nil
+	}
+	i := d.fm.find(KeyParent)
+	if i < 0 {
+		return nil
+	}
+	line := content(d.fm.Lines[i])
+	at := strings.Index(line, old)
+	if at < 0 {
+		return nil
+	}
+	col := utf8.RuneCountInString(line[:at]) + 1
+	return &Fix{Text: repl, Line: i + 1, Column: col, EndLine: i + 1, EndColumn: col + utf8.RuneCountInString(old)}
+}

@@ -111,7 +111,7 @@ func TermNear(path, email string, pub ed25519.PublicKey) string {
 func (t logTeam) Anchors(id string) []merge.Anchor {
 	var out []merge.Anchor
 	for _, a := range t.st.Reassigned[strings.ToLower(id)] {
-		out = append(out, merge.Anchor{Owner: a.Owner, After: a.After})
+		out = append(out, merge.Anchor{Owner: a.Owner, After: a.After, Transfer: a.Transfer})
 	}
 	return out
 }

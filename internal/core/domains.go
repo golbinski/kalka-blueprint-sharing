@@ -6,11 +6,15 @@ package core
 import (
 	"context"
 	"fmt"
+	"os"
+	"path/filepath"
 	"sort"
+	"strings"
 
 	bp "github.com/golbinski/kalka/internal/blueprint"
 	"github.com/golbinski/kalka/internal/check"
 	"github.com/golbinski/kalka/internal/merge"
+	"github.com/golbinski/kalka/internal/store"
 )
 
 // DomainInfo is what the document view shows of a domain document.
@@ -258,7 +262,76 @@ func (s storeDomains) versions(team, domain string) map[int64]*bp.Document {
 			}
 		}
 	}
+	// A domain that moved away keeps its versions here: its tombstone
+	// holds the release chain, its snapshots the plans (spec 20.6).
+	for _, m := range s.movedStubs(team, domain) {
+		sn := s.d.Store.SnapshotsAt(m.dir)
+		for _, r := range m.stub.FileReleases() {
+			if r.Deleted {
+				continue
+			}
+			if raw, ok := sn.Get(m.stub.KalkaID(), r.Version); ok && store.PlanHashOf(raw) == r.Plan {
+				if sd, err := bp.Parse(raw); err == nil {
+					put(r.Version, sd, true)
+				}
+			}
+		}
+	}
 	return out
+}
+
+// movedStub is the tombstone of a domain that moved away, in its team's
+// folder.
+type movedStub struct {
+	dir  string
+	stub *bp.Document
+}
+
+// movedStubs are the tombstones of team/domain with kalka_moved_to.
+func (s storeDomains) movedStubs(team, domain string) []movedStub {
+	var out []movedStub
+	for _, t := range s.d.teamDirs() {
+		if t.Name != team {
+			continue
+		}
+		dir := filepath.Join(t.Dir, ".kalka", "tombstones")
+		es, _ := os.ReadDir(dir)
+		for _, e := range es {
+			raw, err := os.ReadFile(filepath.Join(dir, e.Name()))
+			if err != nil {
+				continue
+			}
+			stub, err := bp.Parse(raw)
+			if err == nil && stub.IsDomain() && stub.DomainName() == domain && stub.MovedTo() != "" {
+				out = append(out, movedStub{t.Dir, stub})
+			}
+		}
+	}
+	return out
+}
+
+// Moved implements check.Moves: where a domain with no live document
+// here moved, from its tombstone.
+func (s storeDomains) Moved(team, domain string) (string, int64, bool) {
+	for _, in := range s.d.Store.FindDomain(team, domain) {
+		if !in.Duplicate {
+			return "", 0, false
+		}
+	}
+	for _, m := range s.movedStubs(team, domain) {
+		to, _, ok := strings.Cut(m.stub.MovedTo(), "/")
+		if !ok {
+			continue
+		}
+		var head int64
+		for _, r := range m.stub.FileReleases() {
+			if !r.Deleted {
+				head = max(head, r.Version)
+			}
+		}
+		return to, head + 1, true
+	}
+	return "", 0, false
 }
 
 func (s storeDomains) Version(team, domain string, v int64) *bp.Document {

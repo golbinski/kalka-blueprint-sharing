@@ -283,3 +283,42 @@ func TestMatrixAndImpact(t *testing.T) {
 }
 
 func itoa(n int) string { return string(rune(0x30 + n)) }
+
+// A domain that moved away keeps resolving at its kept versions from its
+// tombstone; pins to it, a blueprint's and a subdomain's, are R004 with
+// the new pin as the fix (spec 20.7).
+func TestMovedDomain(t *testing.T) {
+	root := t.TempDir()
+	team := filepath.Join(root, "lending")
+	path := filepath.Join(team, "lending-loans-domain.md")
+	os.MkdirAll(team, 0o755)
+	id := "6b1f0c2e-8a7d-4e3b-9f51-0d2c4a6e8b13"
+	doc, _ := bp.Parse([]byte("---\nkalka_kind: domain\nkalka_id: " + id + "\nkalka_team: lending\nkalka_owner: ewa@example.org\nkalka_domain: loans\n---\n# Loans\n\n```glossary v2\nterm loan: One copy lent\n```\n"))
+	released(t, team, path, doc, 1)
+	doc.SetFrontmatter(bp.KeyMovedTo, "platform/9c1d2e3f-0a4b-4c5d-8e6f-7a8b9c0d1e2f")
+	os.MkdirAll(filepath.Join(team, ".kalka", "tombstones"), 0o755)
+	os.WriteFile(filepath.Join(team, ".kalka", "tombstones", id+".md"), doc.Bytes(), 0o644)
+	os.Remove(path)
+	os.WriteFile(filepath.Join(team, "sub.md"), []byte("---\nkalka_kind: domain\nkalka_domain: loans.desk\nkalka_team: lending\nkalka_parent: lending/loans@v1\nkalka_version: 1\n---\n# Desk\n"), 0o644)
+
+	f := NewFolder(root)
+	if f.Version("lending", "loans", 1) == nil {
+		t.Fatal("the moved domain's v1 does not resolve")
+	}
+	bpDoc, _ := bp.Parse([]byte("---\nkalka_parent: lending/loans@v1\n---\n# Renewals\n\nA loan.\n"))
+	for name, d := range map[string]*bp.Document{"blueprint": bpDoc, "subdomain": f.Version("lending", "loans.desk", 1)} {
+		var r004 *bp.Problem
+		ps := Document(d, Options{Domains: f.Tree(), Docs: f}).Problems
+		for i, p := range ps {
+			if p.Rule == "R001" || p.Rule == "D002" {
+				t.Errorf("%s: %s %s", name, p.Rule, p.Message)
+			}
+			if p.Rule == "R004" {
+				r004 = &ps[i]
+			}
+		}
+		if r004 == nil || r004.Fix == nil || r004.Fix.Text != "platform/loans@v2" {
+			t.Errorf("%s: R004 %+v", name, r004)
+		}
+	}
+}

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -45,10 +46,13 @@ type Transfer struct {
 	Plan     string
 	History  string
 	Entries  []string
+	// Version is the source's head release, v:N: a move's destination
+	// continues at N+1 (spec 20.7).
+	Version int64
 }
 
 var (
-	transferHeadRe = regexp.MustCompile(`^(copy|move) · from:([a-z0-9][a-z0-9-]{0,62})/(\S{1,64}) · source:([0-9a-f]{64}) · to:([a-z0-9][a-z0-9-]{0,62})/([0-9a-f]{64})$`)
+	transferHeadRe = regexp.MustCompile(`^(copy|move) · from:([a-z0-9][a-z0-9-]{0,62})/(\S{1,64}) · source:([0-9a-f]{64}) · to:([a-z0-9][a-z0-9-]{0,62})/([0-9a-f]{64}) · v:([1-9][0-9]{0,17})$`)
 	transferPlanRe = regexp.MustCompile(`^plan:([0-9a-f]{64})$`)
 	transferHistRe = regexp.MustCompile(`^history:([0-9a-f]{64})(?: · entries: (.+))?$`)
 	originRe       = regexp.MustCompile(`^([a-z0-9][a-z0-9-]{0,62})/([0-9a-f-]{1,64})$`)
@@ -70,7 +74,11 @@ func (e *Entry) Transfer() (Transfer, bool) {
 	if m == nil || p == nil || h == nil {
 		return t, false
 	}
-	t = Transfer{Mode: m[1], FromTeam: m[2], FromID: strings.ToLower(m[3]), Source: m[4], ToTeam: m[5], To: m[6], Plan: p[1], History: h[1]}
+	v, err := strconv.ParseInt(m[7], 10, 64)
+	if err != nil {
+		return t, false
+	}
+	t = Transfer{Mode: m[1], FromTeam: m[2], FromID: strings.ToLower(m[3]), Source: m[4], ToTeam: m[5], To: m[6], Plan: p[1], History: h[1], Version: v}
 	if h[2] != "" {
 		for _, id := range strings.Split(h[2], ",") {
 			id = strings.TrimSpace(id)
@@ -84,7 +92,7 @@ func (e *Entry) Transfer() (Transfer, bool) {
 }
 
 func (t Transfer) body() string {
-	b := fmt.Sprintf("%s · from:%s/%s · source:%s · to:%s/%s\nplan:%s\nhistory:%s", t.Mode, t.FromTeam, t.FromID, t.Source, t.ToTeam, t.To, t.Plan, t.History)
+	b := fmt.Sprintf("%s · from:%s/%s · source:%s · to:%s/%s · v:%d\nplan:%s\nhistory:%s", t.Mode, t.FromTeam, t.FromID, t.Source, t.ToTeam, t.To, t.Version, t.Plan, t.History)
 	if len(t.Entries) > 0 {
 		b += " · entries: " + strings.Join(t.Entries, ", ")
 	}

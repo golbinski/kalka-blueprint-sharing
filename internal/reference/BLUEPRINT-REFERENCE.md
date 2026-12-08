@@ -486,6 +486,7 @@ The exit code is 0 when there is nothing to fix, 1 for errors, 2 for warnings on
 | `R001` | info | **Domain version not here, can't check.** A domain version the blueprint rests on (its `kalka_parent:` pins, or its epic's) is not available, so the glossary, invariant and domain-tree rules that need it were not run. |
 | `R002` | warning | **Malformed domain reference.** A domain pin in a blueprint's `kalka_parent:` is not `<team>/<domain>@v<N>`. |
 | `R003` | info | **Newer domain version.** A newer version of the referenced domain node is available, and it changes a term or an invariant the document uses. A newer version that changes nothing the document uses is not reported. |
+| `R004` | info | **Domain moved.** A pin names a domain whose document moved to another team; the old versions keep resolving where they are kept. The fix repins to the first version in the new team. |
 | `R010` | warning | **Reference does not resolve.** With --with-plugins: a trace `ref` or an invariant's `verified-by` reference has no plugin or does not resolve. |
 | `R011` | warning | **Referenced lines changed.** With --with-plugins: a plugin warns about a reference, for example that its lines changed since the plan was written. |
 

@@ -30,6 +30,10 @@ type Folder struct {
 	children map[string][]*bp.Document
 	seen     map[string]bool
 	snapDirs map[string]string
+	// live are the team/domain keys of live documents; moved, the moves
+	// the tombstones of domains with no live document say (R004).
+	live  map[string]bool
+	moved map[string]move
 	// searched: a folder or document was read beyond the files checked,
 	// so a plan node missing here is missing, not merely not given.
 	searched bool
@@ -46,7 +50,8 @@ func (x found) snapshot() bool { return x.raw != nil }
 // NewFolder reads the domain documents under the paths, files or folders.
 // Unreadable files are skipped.
 func NewFolder(paths ...string) *Folder {
-	f := &Folder{byKey: map[string]map[int64]found{}, byID: map[string]*bp.Document{}, children: map[string][]*bp.Document{}, seen: map[string]bool{}, snapDirs: map[string]string{}}
+	f := &Folder{byKey: map[string]map[int64]found{}, byID: map[string]*bp.Document{}, children: map[string][]*bp.Document{}, seen: map[string]bool{}, snapDirs: map[string]string{},
+		live: map[string]bool{}, moved: map[string]move{}}
 	for _, p := range paths {
 		st, err := os.Stat(p)
 		if err != nil {
@@ -62,6 +67,9 @@ func NewFolder(paths ...string) *Folder {
 				return nil
 			}
 			if d.IsDir() {
+				if d.Name() == ".kalka" {
+					f.tombstones(filepath.Join(path, "tombstones"))
+				}
 				if path != p && strings.HasPrefix(d.Name(), ".") {
 					return filepath.SkipDir
 				}
@@ -74,6 +82,56 @@ func NewFolder(paths ...string) *Folder {
 		})
 	}
 	return f
+}
+
+// move is where a domain went: its new team, and the version its first
+// release there has.
+type move struct {
+	to   string
+	next int64
+}
+
+// tombstones reads the stubs of domains that moved away (spec 20.6): they
+// keep the release chain, so pins to the source keep resolving to its
+// kept versions, and R004 names the new team.
+func (f *Folder) tombstones(dir string) {
+	es, err := os.ReadDir(dir)
+	if err != nil {
+		return
+	}
+	for _, e := range es {
+		path := filepath.Join(dir, e.Name())
+		raw, err := os.ReadFile(path)
+		if err != nil || e.IsDir() || !strings.EqualFold(filepath.Ext(path), ".md") {
+			continue
+		}
+		stub, err := bp.Parse(raw)
+		if err != nil || !stub.IsDomain() || stub.DomainName() == "" {
+			continue
+		}
+		to, _, ok := strings.Cut(stub.MovedTo(), "/")
+		if !ok {
+			continue
+		}
+		var head int64
+		for _, r := range stub.FileReleases() {
+			if !r.Deleted {
+				head = max(head, r.Version)
+			}
+		}
+		f.moved[stub.Team()+"/"+stub.DomainName()] = move{to, head + 1}
+		f.add(path)
+	}
+}
+
+// Moved implements Moves: only for a domain with no live document here.
+func (f *Folder) Moved(team, domain string) (string, int64, bool) {
+	k := team + "/" + domain
+	m, ok := f.moved[k]
+	if !ok || f.live[k] {
+		return "", 0, false
+	}
+	return m.to, m.next, true
 }
 
 // Add reads one more file into the folder.
@@ -150,6 +208,9 @@ func (f *Folder) add(path string) {
 		return
 	}
 	k := doc.Team() + "/" + doc.DomainName()
+	if doc.MovedTo() == "" {
+		f.live[k] = true
+	}
 	put := func(v int64, x found) {
 		if f.byKey[k] == nil {
 			f.byKey[k] = map[int64]found{}

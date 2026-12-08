@@ -20,7 +20,7 @@ func TestTransferEntryRoundTrip(t *testing.T) {
 	}
 	hist := []*Entry{c2, c1} // any order: the digest sorts
 	tr := Transfer{Mode: ModeMove, FromTeam: "parcels", FromID: "4be1c0ffee01", Source: strings.Repeat("a", 64), ToTeam: "library-desk", To: strings.Repeat("b", 64),
-		Plan: d.PlanHash(), History: HistoryDigest(hist), Entries: EntryIDs(hist)}
+		Plan: d.PlanHash(), History: HistoryDigest(hist), Entries: EntryIDs(hist), Version: 3}
 	e, err := NewTransfer(d, "dana@example.org", at.Add(2*time.Minute), tr, signerOf(k))
 	if err != nil {
 		t.Fatal(err)
@@ -40,7 +40,7 @@ func TestTransferEntryRoundTrip(t *testing.T) {
 		t.Fatal("digest ignores a stripped signature or a missing entry")
 	}
 	// No entries: the list is left out.
-	empty := Transfer{Mode: ModeCopy, FromTeam: "parcels", FromID: "4be1c0ffee01", Source: tr.Source, ToTeam: tr.ToTeam, To: tr.To, Plan: tr.Plan, History: HistoryDigest(nil)}
+	empty := Transfer{Mode: ModeCopy, FromTeam: "parcels", FromID: "4be1c0ffee01", Source: tr.Source, ToTeam: tr.ToTeam, To: tr.To, Plan: tr.Plan, History: HistoryDigest(nil), Version: 1}
 	e2, err := NewTransfer(d, "dana@example.org", at, empty, signerOf(k))
 	if err != nil {
 		t.Fatal(err)

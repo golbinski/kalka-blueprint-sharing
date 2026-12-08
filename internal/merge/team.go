@@ -27,9 +27,13 @@ type Team interface {
 
 // Anchor is an effective reassignment: Owner is the only valid signer of
 // version After+1, and the chain restarts there (20.4).
+// An accepted move (Transfer, the digest of its transfer entry) anchors
+// at the source's version v:N found among the entries, so the
+// destination continues at N+1; a copy restarts at 1.
 type Anchor struct {
-	Owner string
-	After int64
+	Owner    string
+	After    int64
+	Transfer string
 }
 
 // VerifiedBy reports whether e carries a signature made under a term of
@@ -130,6 +134,9 @@ func Releases(entries []*bp.Entry, kalkaID string, team Team) ReleaseChain {
 	anchors := map[int64]Anchor{}
 	var last *Anchor
 	for _, a := range team.Anchors(kalkaID) {
+		if a.Transfer != "" {
+			a.After = moveAnchor(entries, a.Transfer)
+		}
 		anchors[a.After] = a
 	}
 	// The chain visits only the versions something names: a release, or
@@ -398,4 +405,17 @@ func Replica(d *bp.Document, team Team) (*bp.Document, error) {
 		it.Trailing = nil
 	}
 	return bp.Compose(src, src.EOL(), nil, items)
+}
+
+// moveAnchor is the cut-off of an accepted transfer: the source version
+// v:N of a move, 0 for a copy or when its entry is not held.
+func moveAnchor(entries []*bp.Entry, digest string) int64 {
+	for _, e := range entries {
+		if e.Kind == bp.KindTransfer && e.Valid() && e.Digest() == digest {
+			if t, ok := e.Transfer(); ok && t.Mode == bp.ModeMove {
+				return t.Version
+			}
+		}
+	}
+	return 0
 }

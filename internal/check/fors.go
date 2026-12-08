@@ -150,3 +150,40 @@ func pathList(c DomainContext) string {
 	}
 	return strings.Join(s, "; ")
 }
+
+// Moves is what R004 needs beyond Domains: where a domain whose live
+// document is gone moved, as its tombstone says (spec 20.7).
+type Moves interface {
+	// Moved is the team a domain of team moved to and the version its
+	// first release there has, its source's last plus one.
+	Moved(team, domain string) (to string, next int64, ok bool)
+}
+
+// movedProblems: a pin to a domain that moved is R004, with the new pin
+// as its fix. The old versions keep resolving where they are kept.
+func movedProblems(doc *bp.Document, ds Domains) []bp.Problem {
+	mv, ok := ds.(Moves)
+	if !ok {
+		return nil
+	}
+	var pins []bp.DomainRef
+	if doc.IsDomain() {
+		if up, ok := doc.DomainParent(); ok {
+			pins = append(pins, up)
+		}
+	} else {
+		pins = doc.DomainRefsNamed()
+	}
+	var out []bp.Problem
+	for _, r := range pins {
+		to, next, ok := mv.Moved(r.Team, r.Domain)
+		if !ok {
+			continue
+		}
+		repin := bp.DomainRef{Team: to, Domain: r.Domain, Version: next}
+		p := bp.NewProblem("R004", doc.Frontmatter().KeyLine(bp.KeyParent), fmt.Sprintf("%s moved to %s; repin to %s", r.Domain, to, repin))
+		p.Fix = doc.ParentFix(r.String(), repin.String())
+		out = append(out, p)
+	}
+	return out
+}

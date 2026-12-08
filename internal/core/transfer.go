@@ -90,6 +90,11 @@ func (d *Node) transfer(path, to, mode string, takeOver bool) (TransferResult, e
 	if err != nil || !dst.isMember(d.self.Email, d.pub) {
 		return res, &Error{Kind: KindNotMember, Msg: fmt.Sprintf("you are not a member of %s: only a member of both teams can copy or move a document between them", dt.Name)}
 	}
+	if f.Doc.IsDomain() {
+		if other := d.domainHolder(dst, f.Doc.DomainName(), ""); other != "" {
+			return res, &Error{Kind: KindDomainExists, Msg: fmt.Sprintf("%s already holds domain %s (%s); a team has one document per domain", dt.Name, f.Doc.DomainName(), other)}
+		}
+	}
 	ch := merge.Releases(entriesOf(f.Doc), id, src.team())
 	if ch.Disputed {
 		return res, &Error{Kind: KindDisputed, Msg: "ownership of this document is disputed; a team owner settles it by reassigning it first"}
@@ -198,8 +203,12 @@ func (d *Node) buildOffer(src, dst *held, doc *bp.Document, mode string) (*bp.Do
 	if err != nil {
 		return nil, nil, err
 	}
+	head, ok := merge.Releases(entriesOf(doc), id, src.team()).Head()
+	if !ok {
+		return nil, nil, errors.New("only a released document travels")
+	}
 	t := bp.Transfer{Mode: mode, FromTeam: src.dir.Name, FromID: id, Source: src.dir.Team, ToTeam: dst.dir.Name, To: dst.dir.Team,
-		Plan: offer.PlanHash(), History: bp.HistoryDigest(hist), Entries: bp.EntryIDs(hist)}
+		Plan: offer.PlanHash(), History: bp.HistoryDigest(hist), Entries: bp.EntryIDs(hist), Version: head.Release.Version}
 	e, err := bp.NewTransfer(offer, addr.Canonical(d.self.Email), d.now(), t, d.signerIn(dst))
 	if err != nil {
 		return nil, nil, err

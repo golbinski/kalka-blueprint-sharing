@@ -416,7 +416,7 @@ A *domain document* holds a team's shared language for one domain: glossary, bou
 
 **Releasing.** The owner edits the body with their own tools and then releases: *Release* in the UI or `kalka release`. `kalka` increments `version`, appends a signed `release` entry whose body lists the incorporated comment ids and a summary, and replicates it. Before releasing, the owner sees, as information, the held blueprints that reference an invariant the new version no longer has (`I040`) and those that use a word the new version makes an alias (`G030`). Edits that are not released do not travel. Comments are never removed; the UI folds those a release incorporated under "incorporated in v<N>".
 
-**Snapshots.** Every released version is kept, as for any team document (6.19), so pinned references keep resolving. The review view shows a kept version read only, and comments always go to the live document. A transfer does not carry snapshots, and `version` restarts at 1 in the destination (20.7).
+**Snapshots.** Every released version is kept, as for any team document (6.19), so pinned references keep resolving. The review view shows a kept version read only, and comments always go to the live document. A transfer does not carry snapshots: the old versions stay with the source team, and pins to them keep resolving there from the source's tombstone, which keeps the release chain. A moved domain continues its numbering: moved at v3, its first release in the destination is v4; a copy restarts at 1 (20.7). A pin to a domain that moved is `R004` (information), whose fix repins to the new team's first version; kalka never rewrites a pin. A domain is moved or copied only into a team that holds no document of that name (`domain-exists`, refused at the start).
 
 A blueprint's reference to a version that is not kept here is shown as such ("not kept here"), as is a reference to a domain of which no document is held.
 
@@ -1531,7 +1531,7 @@ Replay reports the discarded operations with their reasons, and the Team view sh
 
 A transfer into the team arrives as a pending document (20.7). Its decision is a log operation, because it needs a team owner's authority, "removal wins" for a decider who is being removed, and one winner among concurrent decisions; replay gives all three.
 
-- `accept-transfer {doc, owner, transfer}`: `transfer` is the digest of the offer's `transfer` entry, so the signature on the operation is the accepting owner's countersignature of the plan and the history it covers. `owner` is the accepting owner, unless they name another member. The operation is an anchor with cut-off 0: `owner` is the only valid signer of version 1 (20.4).
+- `accept-transfer {doc, owner, transfer}`: `transfer` is the digest of the offer's `transfer` entry, so the signature on the operation is the accepting owner's countersignature of the plan and the history it covers. `owner` is the accepting owner, unless they name another member. The operation is an anchor: for a move, at the cut-off `v:N` of its `transfer` entry, so `owner` is the only valid signer of version N+1; for a copy, at cut-off 0, version 1 (20.4).
 - `decline-transfer {doc, transfer}`: the offer is discarded on every peer (20.7).
 - Rule 8 settles concurrent decisions: one accept counts; an accept beats a decline.
 
@@ -1592,7 +1592,7 @@ Renamed "consignment" to "parcel"; added the invariant on redelivery attempts.
 - The first line is `v<N> · plan:<hash> · owner:<email>`, followed by ` · deleted` for a deletion and ` · deleted · moved:<team name>/<kalka_id>` for a move (20.6), and then by any number of ` · <name>:<value>` tokens a later `kalka` may add, which are signed with the body and otherwise ignored. `owner` is the `kalka_owner:` of the released plan: the one who may release the next version. `incorporates` and the note are optional.
 - The signature covers the entry's full digest, which includes the version, the plan hash and the owner. Every release needs a signature under a term of this team that bound its author (6.5).
 
-**The release chain.** The valid releases of a document form a chain. An *anchor* is an effective `reassign-document` of the document (its `after` and `owner`) or an effective `accept-transfer` for it (cut-off 0 and its `owner`). The *expected signer* of version n+1 is:
+**The release chain.** The valid releases of a document form a chain. An *anchor* is an effective `reassign-document` of the document (its `after` and `owner`) or an effective `accept-transfer` for it (its `owner`, and the cut-off `v:N` of a move's `transfer` entry, 0 for a copy). The *expected signer* of version n+1 is:
 
 - the `owner` of the anchor with cut-off n, if there is one;
 - otherwise the owner that the valid release of version n names;
@@ -1655,12 +1655,12 @@ A transfer has three parts in three places:
 
 ```
 ### transfer · ewa@example.org · 2026-12-01T10:00:00Z · § · rev:<8 hex> · id:<32 hex> · sig:<term>.<base64url>
-move · from:parcel-ops/<source kalka_id> · source:<64 hex team hash> · to:library-desk/<64 hex team hash>
+move · from:parcel-ops/<source kalka_id> · source:<64 hex team hash> · to:library-desk/<64 hex team hash> · v:3
 plan:<64 hex>
 history:<64 hex> · entries: 7c2e91ab04f300000000000000000000, a41b77c09e1200000000000000000000
 ```
 
-- The first body line is `copy` or `move`, the source document, and both teams by hash; `to` also names the destination, so source members who are not in it can read the banner. `plan` is the plan hash of the offered plan.
+- The first body line is `copy` or `move`, the source document, and both teams by hash; `to` also names the destination, so source members who are not in it can read the banner. `v:N` is the source's head release: the destination's first release of a move is N+1. `plan` is the plan hash of the offered plan.
 - `history` is SHA-256 over the lines `<64 hex digest of the entry's id input> <sig or "-">\n`, one per listed entry, in `(timestamp, id)` order. It covers the full digests, not the 48-bit ids, and the original signature text.
 - `entries` lists the ids of the attested set, so every peer knows which entries the digest speaks for, also after members add their own.
 - The entry's own signature, under the actor's term in the destination team, covers its body and the new `kalka_id`. So the actor signs the mode, both teams, the plan and the exact history.
@@ -1671,13 +1671,13 @@ history:<64 hex> · entries: 7c2e91ab04f300000000000000000000, a41b77c09e1200000
 - the `transfer` entry's signature verifies against a key the destination log binds to its author, who is a member;
 - `to` is this team's hash and `plan` is the document's plan hash;
 - the listed entries are present and hash to `history`;
-- the document has no release.
+- the document has no release of its own, and `v:N` is the head release among the carried entries (`version-mismatch` otherwise); the carried releases, signed under the source's id, never count as releases or snapshots under the new one.
 
 Anything else is refused and listed in the Team view with the reason.
 
 **Deciding.** Any destination team owner, in Needs you or with `kalka transfer accept|decline <id>`:
 
-- **Accept** signs `accept-transfer {doc, owner, transfer}` (19.6), with `owner` the accepting owner unless `--owner <member>` names another member. The named owner's `kalka` then rewrites `kalka_owner:`, makes release 1, and moves the file from `.kalka/incoming/` into the team folder. From there it is an ordinary team document; its owner can hand it off to anyone in the team.
+- **Accept** signs `accept-transfer {doc, owner, transfer}` (19.6), with `owner` the accepting owner unless `--owner <member>` names another member. The named owner's `kalka` then rewrites `kalka_owner:`, makes release 1 (N+1 for a move), and moves the file from `.kalka/incoming/` into the team folder. From there it is an ordinary team document; its owner can hand it off to anyone in the team.
 - **Decline** signs `decline-transfer {doc, transfer}`. Every peer replaces the pending file by a stub in `.kalka/tombstones/` holding the `transfer` entry only, so a lagging replica cannot bring the offer back; the full offer is kept in `.kalka/trash/<kalka_id>.offer.md`, so an accept that wins after all (below) restores it. A copy is thereby discarded. For a move, the actor's `kalka` appends a `transfer-withdrawn` entry answering the source's `transfer` entry (`re: <id>`, body `move declined`), and nothing else changes there.
 - **Withdraw:** the actor signs a `transfer-withdrawn` entry on the pending document (`re: <id>`, body `withdrawn`). It has the effect of a decline unless an accept counts: the stub keeps the withdrawal, so it travels as one. For a move, the source gets `move withdrawn` in the same way.
 - Concurrent decisions: an accept beats a decline or a withdrawal; of two accepts the first in replay order counts (19.4 rule 8). So there is never a second version 1.

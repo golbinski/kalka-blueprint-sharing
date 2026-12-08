@@ -172,6 +172,18 @@ func CheckOffer(doc *bp.Document, team Team, teamHash string) (*Offer, error) {
 	if t.Plan != doc.PlanHash() {
 		return nil, errors.New("the plan is not the plan the transfer signed")
 	}
+	// v:N is the head release among the carried entries; the carried
+	// releases themselves never count under the new id (they are signed
+	// under the source's).
+	var head int64
+	for _, e := range entries {
+		if r, ok := e.Release(); ok && e.Kind == bp.KindRelease && a.Has(e) && !r.Deleted {
+			head = max(head, r.Version)
+		}
+	}
+	if head != t.Version {
+		return nil, fmt.Errorf("version-mismatch: the transfer says v%d, but the carried releases end at v%d", t.Version, head)
+	}
 	o := &Offer{Attestation: a}
 	for _, e := range entries {
 		if !e.Valid() {

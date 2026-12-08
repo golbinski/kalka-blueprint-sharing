@@ -429,6 +429,11 @@ func TestOfferChecks(t *testing.T) {
 			t.Fatalf("forged offer on %s: %v %+v", n.email, ok, ref)
 		}
 	}
+	// Signed by Ewa, but claiming a version the carried releases do not end at.
+	bumped := bumpOffer(t, x, path)
+	if ok, ref := offerTo(t, x.jan, x.lib, x.ewa.email, bumped); ok || ref == nil || !strings.Contains(ref.Reason, "version-mismatch") {
+		t.Fatalf("forged v:N: %v %+v", ok, ref)
+	}
 	// Marek cannot start one: he is not in library-desk.
 	mp, _ := x.marek.fileIn(t, x.ops, src)
 	if _, err := x.marek.d.Copy(mp, "library-desk"); KindOf(err) != KindNotMember {
@@ -478,6 +483,43 @@ func forgeOffer(t *testing.T, x *xfer, src, path string) []byte {
 	}
 	tr.Plan = plain.PlanHash()
 	e, err := bp.NewTransfer(plain, x.marek.email, w0, tr, x.marek.d.signer())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := plain.AddEntry(e); err != nil {
+		t.Fatal(err)
+	}
+	return plain.Bytes()
+}
+
+// bumpOffer is Ewa's offer with its transfer entry signed again over a
+// version five past the source's head.
+func bumpOffer(t *testing.T, x *xfer, path string) []byte {
+	t.Helper()
+	f, err := x.ewa.d.Store.Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ops, lib := x.ewa.held(t, x.ops), x.ewa.held(t, x.lib)
+	offer, _, err := x.ewa.d.buildOffer(ops, lib, f.Doc, bp.ModeMove)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var items []*bp.Item
+	var tr bp.Transfer
+	for _, e := range entriesOf(offer) {
+		if t2, ok := e.Transfer(); ok {
+			tr = t2
+			continue
+		}
+		items = append(items, &bp.Item{Entry: e})
+	}
+	plain, err := bp.Compose(offer, offer.EOL(), nil, items)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tr.Version += 5
+	e, err := bp.NewTransfer(plain, x.ewa.email, w0, tr, x.ewa.d.signerIn(lib))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -735,4 +777,87 @@ func historySays(t *testing.T, n *node, team, kind, prefix, part string) {
 		}
 	}
 	t.Fatalf("no %s in %s's history", kind, team)
+}
+
+const lockersDomainDoc = `---
+kalka_kind: domain
+kalka_domain: lockers
+---
+# Parcel lockers
+
+` + "```glossary v2\nterm locker bank: The lockers at one depot\n```\n"
+
+// A domain moved at v3 continues at v4 in its new team; pins to the
+// source keep resolving to v3 from its tombstone and snapshots, with R004
+// offering the new pin. A team that holds the domain refuses the move.
+func TestDomainMove(t *testing.T) {
+	x := twoTeams(t)
+	x.ewa.write("lockers-domain.md", lockersDomainDoc)
+	waitStored(t, x.ewa, x.ewa.path("lockers-domain.md"), "locker bank")
+	r, err := x.ewa.d.Publish(x.ewa.path("lockers-domain.md"), "parcel-ops", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := r.Path
+	for _, s := range []string{"at one depot, numbered", "at one depot, numbered by bay"} {
+		raw, _ := os.ReadFile(path)
+		old := "at one depot"
+		if strings.Contains(string(raw), "numbered") {
+			old = "at one depot, numbered"
+		}
+		editFile(t, x.ewa, path, old, s)
+		x.ewa.release(path, "")
+	}
+	f, _ := x.ewa.d.Store.Load(path)
+	if f.Doc.DomainVersion() != 3 {
+		t.Fatalf("at v%d", f.Doc.DomainVersion())
+	}
+	src := f.Doc.KalkaID()
+
+	// A blueprint in Personal pins v3.
+	x.ewa.write("pickup.md", "---\nkalka_parent: parcel-ops/lockers@v3\n---\n# Pickup\n\nA locker bank opens.\n")
+	waitStored(t, x.ewa, x.ewa.path("pickup.md"), "Pickup")
+
+	mv, err := x.ewa.d.Move(path, "library-desk", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	roundIn(t, x.ewa, x.jan, x.lib)
+	if _, err := x.jan.d.AcceptTransfer(mv.ID, ""); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "jan's release", func() bool { _, d := x.jan.fileIn(t, x.lib, mv.ID); return d != nil })
+	if _, d := x.jan.fileIn(t, x.lib, mv.ID); d.DomainVersion() != 4 {
+		t.Fatalf("the destination starts at v%d", d.DomainVersion())
+	}
+	roundIn(t, x.jan, x.ewa, x.lib)
+	waitFor(t, "the tombstone", func() bool { return tombstoneOf(t, x.ewa, x.ops, src) != nil })
+
+	v, err := x.ewa.d.Document(context.Background(), "pickup.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var r004 *bp.Problem
+	for i, p := range v.Problems {
+		if p.Rule == "R001" {
+			t.Errorf("the old pin no longer resolves: %s", p.Message)
+		}
+		if p.Rule == "R004" {
+			r004 = &v.Problems[i]
+		}
+	}
+	if r004 == nil || r004.Fix == nil || r004.Fix.Text != "library-desk/lockers@v4" {
+		t.Fatalf("R004 %+v", r004)
+	}
+
+	// library-desk holds lockers now: moving another lockers there is refused.
+	x.ewa.write("lockers-again.md", lockersDomainDoc)
+	waitStored(t, x.ewa, x.ewa.path("lockers-again.md"), "locker bank")
+	r, err = x.ewa.d.Publish(x.ewa.path("lockers-again.md"), "parcel-ops", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := x.ewa.d.Move(r.Path, "library-desk", false); KindOf(err) != KindDomainExists {
+		t.Fatalf("moved onto a held domain: %v", err)
+	}
 }

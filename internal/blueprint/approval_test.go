@@ -173,7 +173,7 @@ func TestApprovalAfterTransfer(t *testing.T) {
 	src := string(a.d.Bytes())
 	cp := mustParse(t, strings.Replace(src, "kalka_id: 4be1c0ffee0100000000000000000000", "kalka_id: 5ce1c0ffee0100000000000000000000", 1))
 	tr := Transfer{Mode: "copy", FromTeam: "parcels", FromID: "4be1c0ffee0100000000000000000000", Source: strings.Repeat("1", 64),
-		ToTeam: "lockers", To: strings.Repeat("2", 64), Plan: cp.PlanHash(), History: strings.Repeat("3", 64), Entries: []string{r1.ID, ap.ID}}
+		ToTeam: "lockers", To: strings.Repeat("2", 64), Plan: cp.PlanHash(), History: strings.Repeat("3", 64), Entries: []string{r1.ID, ap.ID}, Version: 1}
 	e, err := NewEntry(KindTransfer, "dana@example.org", a.tick(), "", cp.Rev(), tr.body())
 	if err != nil {
 		t.Fatal(err)

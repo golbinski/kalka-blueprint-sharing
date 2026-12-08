@@ -200,7 +200,7 @@ func TestReassignmentAndCutOff(t *testing.T) {
 	v1 := release(t, planDoc(t, "dana@example.org", "First."), "dana@example.org", 1, false, tt0)
 	v2 := release(t, withPlan(t, v1, "dana@example.org", "Second."), "dana@example.org", 2, false, tt0.Add(time.Hour))
 	// dana is removed; bob saw v1 only: cut-off 1.
-	team.anchors[tkid] = []Anchor{{"bob@example.org", 1}}
+	team.anchors[tkid] = []Anchor{{Owner: "bob@example.org", After: 1}}
 	ch := Releases(entries(v2), tkid, team)
 	if head, _ := ch.Head(); head.Release.Version != 1 {
 		t.Fatalf("release above the cut-off counts: v%d", head.Release.Version)
@@ -417,7 +417,7 @@ func TestForgedFirstReleaseFreezes(t *testing.T) {
 	if r.PlanFromIncoming || r.Doc.PlanHash() != v1.PlanHash() {
 		t.Fatal("forger's plan taken")
 	}
-	team.anchors[tkid] = []Anchor{{"dana@example.org", 0}}
+	team.anchors[tkid] = []Anchor{{Owner: "dana@example.org", After: 0}}
 	ch = Releases(entries(r.Doc), tkid, team)
 	if head, ok := ch.Head(); !ok || head.Entry.Author != "dana@example.org" || ch.Disputed {
 		t.Fatalf("reassignment did not settle it: %+v", ch)
@@ -433,7 +433,7 @@ func TestReassignedTwice(t *testing.T) {
 	b2 := release(t, withPlan(t, v1, "bob@example.org", "Bob's."), "bob@example.org", 2, false, tt0.Add(time.Hour))
 	b3 := release(t, withPlan(t, b2, "bob@example.org", "Bob's again."), "bob@example.org", 3, false, tt0.Add(2*time.Hour))
 	c4 := release(t, withPlan(t, b3, "carol@example.org", "Carol's."), "carol@example.org", 4, false, tt0.Add(3*time.Hour))
-	team.anchors[tkid] = []Anchor{{"bob@example.org", 1}, {"carol@example.org", 3}}
+	team.anchors[tkid] = []Anchor{{Owner: "bob@example.org", After: 1}, {Owner: "carol@example.org", After: 3}}
 	ch := Releases(entries(c4), tkid, team)
 	if len(ch.Releases) != 4 || ch.Pending != nil || ch.Disputed || len(ch.Void) != 0 {
 		t.Fatalf("chain through two anchors: %d releases, void %v", len(ch.Releases), ch.Void)
@@ -447,7 +447,7 @@ func TestReassignedTwice(t *testing.T) {
 		t.Fatalf("pending %+v", ch.Pending)
 	}
 	// A gap below an anchor does not void what stands above it.
-	team.anchors[tkid] = []Anchor{{"carol@example.org", 3}}
+	team.anchors[tkid] = []Anchor{{Owner: "carol@example.org", After: 3}}
 	ch = Releases(entries(c4), tkid, team)
 	if head, _ := ch.Head(); head.Release.Version != 4 || len(ch.Releases) != 2 {
 		t.Fatalf("above the gap: %+v void %v", head.Release, ch.Void)
@@ -466,7 +466,7 @@ func TestDisputeEndedByReassignment(t *testing.T) {
 	if !ch.Disputed || len(ch.Releases) != 1 || ch.NextSigner() != "" {
 		t.Fatalf("not disputed: %+v", ch)
 	}
-	team.anchors[tkid] = []Anchor{{"bob@example.org", 1}}
+	team.anchors[tkid] = []Anchor{{Owner: "bob@example.org", After: 1}}
 	ch = Releases(entries(both), tkid, team)
 	if ch.Disputed || ch.Pending == nil || ch.NextSigner() != "bob@example.org" {
 		t.Fatalf("after the reassignment: %+v", ch)
@@ -485,7 +485,7 @@ func TestHugeVersionsAndGaps(t *testing.T) {
 	team := newFakeTeam()
 	v1 := release(t, planDoc(t, "dana@example.org", "First."), "dana@example.org", 1, false, tt0)
 	huge := release(t, withPlan(t, v1, "dana@example.org", "Far."), "dana@example.org", 999999999999999999, false, tt0.Add(time.Hour))
-	team.anchors[tkid] = []Anchor{{"bob@example.org", 1 << 62}}
+	team.anchors[tkid] = []Anchor{{Owner: "bob@example.org", After: 1 << 62}}
 	start := time.Now()
 	ch := Releases(entries(huge), tkid, team)
 	if d := time.Since(start); d > time.Second {
@@ -503,7 +503,7 @@ func TestHugeVersionsAndGaps(t *testing.T) {
 	if ch := Releases(entries(v3), tkid, team); len(ch.Releases) != 1 {
 		t.Fatalf("v3 above a gap counts: %+v", ch.Releases)
 	}
-	team.anchors[tkid] = []Anchor{{"bob@example.org", 2}}
+	team.anchors[tkid] = []Anchor{{Owner: "bob@example.org", After: 2}}
 	if ch := Releases(entries(v3), tkid, team); len(ch.Releases) != 2 || ch.Releases[1].Release.Version != 3 {
 		t.Fatalf("v3 at the anchor refused: %+v", ch.Void)
 	}
