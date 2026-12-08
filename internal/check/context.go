@@ -160,7 +160,10 @@ type InvariantLine struct {
 	// Full context only.
 	Why        string   `json:"why,omitempty"`
 	VerifiedBy []string `json:"verified_by,omitempty"`
-	Status     string   `json:"status,omitempty"`
+	// Kind and For: what a plan's invariant is for the domain (local, new
+	// or changed) and the node it is for.
+	Kind string `json:"kind,omitempty"`
+	For  string `json:"for,omitempty"`
 }
 
 // DomainPathCtx is one domain path at the pinned versions, root first.
@@ -565,7 +568,7 @@ func norm(ref string) string {
 func (x *ctx) line(ref, of string, v bp.Invariant) InvariantLine {
 	l := InvariantLine{Ref: ref, Of: of, Statement: v.Statement, Refines: v.Refines}
 	if x.full {
-		l.Why, l.VerifiedBy, l.Status = v.Why, v.VerifiedBy, v.Status
+		l.Why, l.VerifiedBy = v.Why, v.VerifiedBy
 	}
 	x.marks(&l)
 	return l
@@ -577,16 +580,17 @@ func (x *ctx) planInvariants() {
 	}
 	for _, d := range x.lens.Plan {
 		for _, v := range d.Invariants() {
-			if !v.Live() && !x.full {
-				continue
+			l := x.line(bp.ParentRef+"#"+v.ID, x.docOf(d).Ref(), v)
+			if x.full && v.Kind() != bp.ItemLocal {
+				l.Kind, l.For = v.Kind(), v.For
 			}
-			x.c.Invariants.Plan = append(x.c.Invariants.Plan, x.line(bp.ParentRef+"#"+v.ID, x.docOf(d).Ref(), v))
+			x.c.Invariants.Plan = append(x.c.Invariants.Plan, l)
 		}
 	}
 }
 
 func (x *ctx) domainInvariants() {
-	if !x.doc.IsDomain() && len(bp.DomainList(fmValue(x.doc, bp.KeyDomain))) == 0 {
+	if !x.doc.IsDomain() && len(x.lens.Domains.Paths) == 0 {
 		return
 	}
 	g := GlossaryOf(x.doc, x.lens.Domains)
@@ -608,9 +612,6 @@ func (x *ctx) domainInvariants() {
 			}
 			shown[k] = true
 			for _, v := range n.Invariants() {
-				if !v.Live() && !x.full {
-					continue
-				}
 				dp.Invariants = append(dp.Invariants, x.line(n.DomainName()+"#"+v.ID, k, v))
 			}
 		}
@@ -630,7 +631,7 @@ func (x *ctx) domainInvariants() {
 // paths; for a domain document, its ancestors' only. None for a document
 // naming no domain: its own glossary stays in its file.
 func (x *ctx) pathTerms() []bp.Term {
-	if !x.doc.IsDomain() && len(bp.DomainList(fmValue(x.doc, bp.KeyDomain))) == 0 {
+	if !x.doc.IsDomain() && len(x.lens.Domains.Paths) == 0 {
 		return nil
 	}
 	g := GlossaryOf(x.doc, x.lens.Domains)
@@ -984,8 +985,8 @@ func writeInvariant(b *strings.Builder, l InvariantLine, plan bool) {
 	if len(l.GuardedBy) > 0 {
 		notes = append(notes, strings.Join(l.GuardedBy, ", ")+" guards it")
 	}
-	if l.Status != "" {
-		notes = append(notes, "status "+l.Status)
+	if l.Kind != "" {
+		notes = append(notes, l.Kind+" for "+l.For)
 	}
 	if len(notes) > 0 {
 		fmt.Fprintf(b, " (%s)", strings.Join(notes, "; "))

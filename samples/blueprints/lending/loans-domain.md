@@ -15,52 +15,43 @@ term member: Someone with a library card, who may borrow copies
   form members
   alias patron
   alias patrons
-  context desk
 
 term copy: One physical item of a title, with its own barcode
   form copies
-  context catalogue
 
 term loan: One copy lent to one member, from the day it leaves the desk until it is returned
   form loans
   alias borrowing
   alias borrowings
-  context desk
 
 term due date: The day a loan ends unless it is renewed
   form due dates
-  context desk
 
 term renewal: Moving a loan's due date on by one loan period, without the copy coming back
   form renewals
   alias extension
   alias extensions
   see hold
-  context desk
 
 term hold: A member's place in the queue for a title; the next copy returned is kept for the first hold
   form holds
   alias reservation
   alias reservations
-  context desk
 
 term title: A book, film or other work the library holds, of which it has one or more copies
   form titles
   see copy
-  context catalogue
 
 term overdue loan: A loan whose due date has passed and whose copy is not back
   form overdue loans
   alias late loan
   alias late loans
   see due date
-  context desk
 
 term notice: A message the library sends a member about a loan or a hold
   form notices
   alias notification
   alias notifications
-  context notices
 ```
 
 ## Invariants

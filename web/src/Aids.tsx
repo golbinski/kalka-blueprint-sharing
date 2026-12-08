@@ -72,7 +72,11 @@ function Gaps({ r }: { r: InvariantRow }) {
   )
 }
 
-const STATUS: Record<string, string> = { new: 'new', changed: 'changed', removed: 'removed' }
+/** What a blueprint's invariant does to a domain node, or nothing for its own. */
+function forBadge(r: InvariantRow) {
+  if (!r.for || (r.kind !== 'new' && r.kind !== 'changed')) return null
+  return <span className="tbadge outline">{(r.kind === 'new' ? 'new in ' : 'changes ') + r.for}</span>
+}
 
 /** InvariantsPanel is the invariants matrix (spec 11.1). */
 export function InvariantsPanel({ doc }: { doc: Doc }) {
@@ -99,12 +103,12 @@ export function InvariantsPanel({ doc }: { doc: Doc }) {
         </thead>
         <tbody>
           {rows.map((r) => (
-            <tr key={r.ref} id={'row-' + invElementId(r.ref)} className={r.status === 'removed' ? 'removed' : undefined}>
+            <tr key={r.ref} id={'row-' + invElementId(r.ref)} >
               <td>
                 <button type="button" className="link mono" onClick={() => showInvariant(r.ref)}>
                   {r.ref}
                 </button>{' '}
-                {r.status && <span className="tbadge outline">{STATUS[r.status]}</span>} <Gaps r={r} />
+                {forBadge(r)} <Gaps r={r} />
                 {(r.refines ?? []).length > 0 && <span className="tbadge outline" title={'Narrows ' + r.refines!.join(', ')}>refines {r.refines!.join(', ')}</span>}
                 <div>{r.statement ? <Linked text={r.statement} /> : <span className="muted">not found in {doc.glossary.ref ?? 'the domain'}</span>}</div>
               </td>
@@ -158,7 +162,7 @@ export function TermsPanel({ doc }: { doc: Doc }) {
           return (
             <li key={i}>
               <b>{t.term}</b> <span className="muted small">×{n}</span> — {t.definition}
-              {t.context && <span className="muted small"> ({t.context})</span>}
+              {t.for && <span className="muted small"> (for {t.for})</span>}
             </li>
           )
         })}
@@ -204,10 +208,10 @@ export function InvariantBlock({
         const anchor = invAnchor(r)
         const n = notesOn(doc.entries, anchor)
         return (
-          <div key={r.id} className={'inv-card' + (r.status === 'removed' ? ' removed' : '')} id={invElementId(r.ref)}>
+          <div key={r.id} className="inv-card" id={invElementId(r.ref)}>
             <div className="row center">
               <span className="mono b">{r.id}</span>
-              {r.status && <span className="tbadge outline">{STATUS[r.status]}</span>}
+              {forBadge(r)}
               <Gaps r={r} />
               <span className="grow" />
               {n > 0 && <span className="muted small">{plural(n, 'comment')}</span>}
@@ -255,7 +259,7 @@ export function GlossaryBlock({ doc, line, end, source }: { doc: Doc; line: numb
           <dt>
             <b>{t.term}</b>
             {(t.forms ?? []).length > 0 && <span className="muted small"> · {t.forms!.join(', ')}</span>}
-            {t.context && <span className="tbadge outline">{t.context}</span>}
+            {t.for && <span className="tbadge outline">for {t.for}</span>}
           </dt>
           <dd>
             {t.definition}

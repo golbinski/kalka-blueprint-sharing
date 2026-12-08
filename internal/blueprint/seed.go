@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/golbinski/kalka/internal/name"
 )
@@ -27,14 +28,20 @@ func (d *Document) IsSeed() bool { return d.get(KeyKind) == KindSeed }
 
 var uuidRe = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 
+// ParentItems are the items kalka_parent names: one, or a list [a, b].
+func (d *Document) ParentItems() []string { return DomainList(d.get(KeyParent)) }
+
 // PlanParent is the kalka_id of the parent plan node a document that is
-// not a domain document names with kalka_parent (spec 6.18), or "".
+// not a domain document names with kalka_parent (spec 6.18): a story's
+// epic, or "" for a top-level blueprint.
 func (d *Document) PlanParent() string {
 	if d.IsDomain() {
 		return ""
 	}
-	if v := strings.ToLower(d.get(KeyParent)); uuidRe.MatchString(v) {
-		return v
+	for _, s := range d.ParentItems() {
+		if v := strings.ToLower(s); uuidRe.MatchString(v) {
+			return v
+		}
 	}
 	return ""
 }
@@ -219,10 +226,43 @@ func NewKalkaID() string {
 
 // graphProblems checks the shape of kalka_parent in a document that is
 // not a domain document (spec 6.2).
+//
+// One graph (spec 6.18): a top-level blueprint names one or more domain
+// pins, its scope; a story names exactly one plan parent, its epic, and
+// takes the epic's domains.
 func (d *Document) graphProblems() []Problem {
+	if d.IsDomain() {
+		return nil
+	}
 	var out []Problem
-	if raw := d.get(KeyParent); raw != "" && !d.IsDomain() && d.PlanParent() == "" {
-		out = append(out, NewProblem("F014", d.fm.KeyLine(KeyParent), fmt.Sprintf("kalka_parent names the parent plan node by its kalka_id, a UUID (have %q); it is ignored", raw)))
+	line := d.fm.KeyLine(KeyParent)
+	var ids, pins int
+	for _, s := range d.ParentItems() {
+		switch _, pin := ParseDomainRef(s); {
+		case uuidRe.MatchString(strings.ToLower(s)):
+			ids++
+		case pin:
+			pins++
+		case strings.Contains(s, "/"):
+			// A pin that does not parse: R002 says how to write one.
+		default:
+			out = append(out, NewProblem("F014", line, fmt.Sprintf("kalka_parent names a parent plan node by its kalka_id, or domains as pins <team>/<domain>@v<N> (have %q); it is ignored", s)))
+		}
+	}
+	switch {
+	case ids > 1:
+		out = append(out, NewProblem("P014", line, "kalka_parent names more than one plan node; the plan is a tree, so a story has one parent"))
+	case ids == 1 && pins > 0:
+		out = append(out, NewProblem("P013", line, "a story takes its epic's domains and names none of its own; name the domain in the epic's kalka_parent, or drop the pins here"))
+	}
+	if v := d.get(KeyDomain); v != "" {
+		p := NewProblem("F017", d.fm.KeyLine(KeyDomain), "kalka_domain is a domain document's own name; a blueprint names the domains it rests on in kalka_parent, so it is ignored")
+		if d.get(KeyParent) == "" {
+			i := d.fm.find(KeyDomain)
+			raw := strings.TrimRight(content(d.fm.Lines[i]), " \t")
+			p.Fix = &Fix{Text: KeyParent + ": " + v, Line: i + 1, Column: 1, EndLine: i + 1, EndColumn: utf8.RuneCountInString(raw) + 1}
+		}
+		out = append(out, p)
 	}
 	return out
 }

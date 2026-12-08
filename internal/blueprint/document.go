@@ -148,6 +148,8 @@ type Document struct {
 	glossary   []Term
 	invariants []Invariant
 	affects    []Affect
+	retires    []Retire
+	fors       []Retire
 	goals      []Goal
 	// runs is the body's prose, where glossary terms are matched.
 	runs []textRun

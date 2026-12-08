@@ -105,15 +105,16 @@ func (d *Document) DomainRef() (DomainRef, bool) {
 	return refs[0], true
 }
 
-// DomainRefsNamed are the domain versions `kalka_domain:` names: one, or
-// a plan node's several, written as a list [a, b] (spec 6.12). Malformed
-// items are left out.
+// DomainRefsNamed are the domain pins a top-level blueprint names in
+// `kalka_parent:`: one, or several written as a list [a, b] (spec 6.12,
+// 6.18). A story names none: it takes its epic's. Malformed items are
+// left out.
 func (d *Document) DomainRefsNamed() []DomainRef {
 	if d.IsDomain() {
 		return nil
 	}
 	var out []DomainRef
-	for _, s := range DomainList(d.get(KeyDomain)) {
+	for _, s := range d.ParentItems() {
 		if r, ok := ParseDomainRef(s); ok {
 			out = append(out, r)
 		}

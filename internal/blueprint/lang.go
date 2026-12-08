@@ -54,7 +54,10 @@ type header struct {
 	// spaced: the item's name may hold spaces and ends at the first ": "
 	// (term); otherwise it is an id.
 	spaced bool
-	attrs  []keyword
+	// refName: the name may also be a domain item, <domain>#<id>: a change
+	// of that item (an invariant in a for block).
+	refName bool
+	attrs   []keyword
 	// declTyp is a declaration's value type.
 	declTyp kwType
 }
@@ -110,17 +113,19 @@ var (
 			{name: "form", typ: kwText, many: true},
 			{name: "alias", typ: kwText, many: true},
 			{name: "see", typ: kwTerm, many: true},
-			{name: "context", typ: kwText},
 		}},
+		{name: "for", kind: hdrDecl, declTyp: kwRef},
+		{name: "retires", kind: hdrDecl, declTyp: kwRef},
 	}}
 	invariantsLang = &blockLang{info: InvariantsInfo, headers: []header{
-		{name: "invariant", kind: hdrItem, attrs: []keyword{
+		{name: "invariant", kind: hdrItem, refName: true, attrs: []keyword{
 			{name: "why", typ: kwText},
 			{name: "verified-by", typ: kwText, many: true},
 			{name: "refines", typ: kwTerm, many: true},
-			{name: "status", typ: kwEnum, values: []string{StatusNew, StatusChanged, StatusRemoved}},
 		}},
 		{name: "affects", kind: hdrDecl, declTyp: kwRef},
+		{name: "for", kind: hdrDecl, declTyp: kwRef},
+		{name: "retires", kind: hdrDecl, declTyp: kwRef},
 	}}
 	goalsLang = &blockLang{info: GoalsInfo, headers: []header{
 		{name: "goal", kind: hdrItem, attrs: []keyword{
@@ -518,6 +523,15 @@ func (p *langParser) headerLine(h *header, line int, rest string) (langItem, boo
 	case !ok || name == "":
 		p.fail("S005", "", line, "a %s line is %s <name>: <text>, such as %s", h.name, h.name, p.example())
 		return it, false
+	case h.refName && strings.Contains(name, "#"):
+		if r, ok := ParseInvRef(name); !ok || r.Domain == "" || r.IsParent() {
+			p.fail("S030", name, line, "%q is neither an id nor a domain item such as library.loans#L3", name)
+			return it, false
+		}
+		if text == "" {
+			p.fail("S005", name, line, "%s %s has no text after the colon; say it in one line", h.name, name)
+			return it, false
+		}
 	case !h.spaced && (utf8.RuneCountInString(name) > maxNodeID || !langIDRe.MatchString(name)):
 		p.fail("S030", name, line, "%q is not an id: an id starts with a letter, uses only letters, digits, - and _, and has at most %d characters", name, maxNodeID)
 		return it, false

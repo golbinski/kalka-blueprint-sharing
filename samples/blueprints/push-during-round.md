@@ -1,6 +1,6 @@
 ---
 kalka_reference: kalka-blueprint@v2
-kalka_domain: kalka-core/sync@v1
+kalka_parent: kalka-core/sync@v1
 repo: golbinski/kalka-blueprint-sharing
 base_sha: 618f7edcaba5b7419069a76c039151fd26366718
 ---
@@ -76,7 +76,6 @@ affects sync#I5
 
 invariant P1: A release made while a round runs reaches an online teammate before the next periodic round
   verified-by gh:internal/core/replicate_test.go#L539-L589
-  status new
 
 invariant P2: Two rounds of one team never run at the same time
   why both would fetch the same documents

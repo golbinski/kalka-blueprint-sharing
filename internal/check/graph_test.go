@@ -72,7 +72,7 @@ func TestGraphLibrary(t *testing.T) {
 	for _, e := range []struct{ from, to, kind string }{
 		{"domain:library@v2", "domain:library.reservations@v1", EdgeDomainParent},
 		{epic, focus, EdgeParent},
-		{focus, "domain:library.reservations@v1", EdgePin},
+		{epic, "domain:library.reservations@v1", EdgePin},
 		{focus + "/criterion:AC1", epic + "/goal:G1", EdgeRealizes},
 		{focus + "/step:1:B3", focus + "/criterion:AC1", EdgeCovers},
 		{focus + "/step:1:C4", focus + "/step:1:B3", EdgeStep},
@@ -173,21 +173,31 @@ func TestGraphAndContextSelectTheSame(t *testing.T) {
 // dashed edge; a cycle is cut, with the edge back marked.
 func TestGraphPlaceholdersAndCycles(t *testing.T) {
 	c := plans(t, func(d string) {
-		planDoc(t, d, "leaf.md", leafID, epicID, "kalka_domain: lending/library.reservations@v9\n", "Leaf", goals(criterion))
+		planDoc(t, d, "leaf.md", leafID, epicID, "", "Leaf", goals(criterion))
+		planDoc(t, d, "solo.md", storyID, "", "kalka_parent: lending/library.reservations@v9\n", "Solo", goals(criterion))
 	})
+	f := library(t, nil)
+	placeholders := func(file string) []string {
+		raw, _ := os.ReadFile(filepath.Join(c.dir, file))
+		d, _ := bp.Parse(raw)
+		g := BuildGraph(file, d, GraphOptions{Options: Options{Domains: f.Tree(), Docs: c.f}})
+		var out []string
+		for _, n := range g.Nodes {
+			if n.Placeholder {
+				out = append(out, n.ID)
+			}
+		}
+		return out
+	}
+	if p := placeholders("solo.md"); !slices.Equal(p, []string{"domain:library.reservations@v9"}) {
+		t.Errorf("placeholders %q", p)
+	}
+	if p := placeholders("leaf.md"); !slices.Equal(p, []string{"plan:" + epicID}) {
+		t.Errorf("placeholders %q", p)
+	}
 	raw, _ := os.ReadFile(filepath.Join(c.dir, "leaf.md"))
 	d, _ := bp.Parse(raw)
-	f := library(t, nil)
 	g := BuildGraph("leaf.md", d, GraphOptions{Options: Options{Domains: f.Tree(), Docs: c.f}})
-	var placeholders []string
-	for _, n := range g.Nodes {
-		if n.Placeholder {
-			placeholders = append(placeholders, n.ID)
-		}
-	}
-	if !slices.Equal(placeholders, []string{"domain:library.reservations@v9", "plan:" + epicID}) {
-		t.Errorf("placeholders %q", placeholders)
-	}
 	if !slices.ContainsFunc(g.Edges, func(e GraphEdge) bool { return e.From == "plan:"+epicID && e.Kind == EdgeParent && e.Dashed }) {
 		t.Errorf("no dashed edge from the missing parent: %+v", g.Edges)
 	}

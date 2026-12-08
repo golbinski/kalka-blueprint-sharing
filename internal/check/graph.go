@@ -540,14 +540,14 @@ func (b *graphBuilder) items(d *bp.Document) {
 	}
 	gaps := map[string][]string{}
 	if len(d.Invariants()) > 0 {
-		for _, r := range Matrix(d, domainContext(d, b.o.Domains), b.o.Docs) {
+		for _, r := range Matrix(d, domainContext(d, b.o.Domains, b.o.Docs), b.o.Docs) {
 			if r.Domain == "" {
 				gaps[r.ID] = r.Gaps
 			}
 		}
 	}
 	for _, v := range d.Invariants() {
-		n := GraphNode{ID: cardID + "/invariant:" + v.ID, Kind: GraphInvariant, Card: cardID, Item: v.ID, Text: v.Statement, State: v.Status, Anchor: anchor(v.Section, v.ID)}
+		n := GraphNode{ID: cardID + "/invariant:" + v.ID, Kind: GraphInvariant, Card: cardID, Item: v.ID, Text: v.Statement, State: graphItemState(d, v), Anchor: anchor(v.Section, v.ID)}
 		n.Markers = append(n.Markers, gaps[v.ID]...)
 		add = append(add, n)
 	}
@@ -683,7 +683,7 @@ func (b *graphBuilder) links(d *bp.Document) {
 func (b *graphBuilder) termNode(d *bp.Document, term string) string {
 	k := bp.PhraseKey(term)
 	var path []*bp.Document
-	for _, p := range domainContext(d, b.o.Domains).Paths {
+	for _, p := range domainContext(d, b.o.Domains, b.o.Docs).Paths {
 		path = append(path, p.Nodes...)
 	}
 	for i := len(path) - 1; i >= 0; i-- {
@@ -765,4 +765,14 @@ func (b *graphBuilder) openItems(docs []*bp.Document) {
 		}
 		card.Open = count
 	}
+}
+
+// graphItemState is what a blueprint's invariant does to the domain, as
+// the canvas marks it: new or changed; "" for a plan-local one and for a
+// domain's own.
+func graphItemState(d *bp.Document, v bp.Invariant) string {
+	if d.IsDomain() || v.Kind() == bp.ItemLocal {
+		return ""
+	}
+	return v.Kind()
 }

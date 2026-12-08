@@ -27,9 +27,11 @@ type Term struct {
 	Definition string   `json:"definition"`
 	Aliases    []string `json:"aliases,omitempty"`
 	Forms      []string `json:"forms,omitempty"`
-	Context    string   `json:"context,omitempty"`
-	See        []string `json:"see,omitempty"`
-	Line       int      `json:"line"`
+	// For is the domain node its block is for, "" for the plan's own
+	// word: a term the node's path defines is a change, otherwise new.
+	For  string   `json:"for,omitempty"`
+	See  []string `json:"see,omitempty"`
+	Line int      `json:"line"`
 	// Domain is the domain node that defines the term, set where a
 	// glossary is put together from a domain path (spec 6.16).
 	Domain string `json:"domain,omitempty"`
@@ -47,8 +49,7 @@ type Refinement struct {
 }
 
 // Glossary returns the terms of the document's valid glossary blocks, in
-// order: a domain document's, or a blueprint's own when it names no domain
-// (spec 6.16); nil for a blueprint that names one.
+// order (spec 6.16). A blueprint's own are a leaf below its domain path.
 func (d *Document) Glossary() []Term { return d.glossary }
 
 // buildGlossary reads the glossary blocks (spec 6.16).
@@ -61,12 +62,8 @@ func (d *Document) buildGlossary(fences []fence) {
 		}
 		n++
 		what := fmt.Sprintf("glossary %d", n)
-		if !d.IsDomain() && d.get(KeyDomain) != "" {
-			d.problem("G008", f.line, what+": this blueprint is linked against the glossary of the domain its "+KeyDomain+": names; its own is shown as code")
-			continue
-		}
 		p := &langParser{lang: glossaryLang, base: f.line}
-		terms := p.glossary(f)
+		terms := d.glossaryBlock(p, f)
 		// Across blocks and within one: a term, form or alias names one entry.
 		var keep []Term
 		for _, t := range terms {
@@ -124,8 +121,9 @@ func onlyCode(es []TraceError, code string) bool {
 	return true
 }
 
-// glossary reads one block: term lines with their attributes.
-func (p *langParser) glossary(f fence) []Term {
+// glossaryBlock reads one block: term lines with their attributes, and
+// in a blueprint its for and retires lines.
+func (d *Document) glossaryBlock(p *langParser, f fence) []Term {
 	if !p.version(f.info) {
 		return nil
 	}
@@ -134,10 +132,11 @@ func (p *langParser) glossary(f fence) []Term {
 		p.fail("S031", "", f.line, "the block has no terms; write term copy: <what it means here>")
 		return nil
 	}
+	forNode, items := d.forDecls(p, items, GlossaryInfo, "G009")
 	var out []Term
 	for _, it := range items {
 		t := Term{Term: it.Name, Definition: it.Text, Line: it.Line,
-			Forms: it.values("form"), Aliases: it.values("alias"), See: it.values("see"), Context: it.one("context")}
+			Forms: it.values("form"), Aliases: it.values("alias"), See: it.values("see"), For: forNode}
 		if utf8.RuneCountInString(t.Term) > maxTermLen {
 			p.fail("G013", t.Term, it.Line, "the term is longer than %d characters; a term is a word or a short phrase", maxTermLen)
 			continue

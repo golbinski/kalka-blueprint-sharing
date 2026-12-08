@@ -34,7 +34,7 @@ func LensOf(doc *bp.Document, o Options) Lens {
 	if !doc.IsDomain() {
 		l.Plan, l.Missing, l.Cycle = PlanPath(doc, o.Docs)
 	}
-	l.Domains = domainContext(doc, o.Domains)
+	l.Domains = domainContext(doc, o.Domains, o.Docs)
 	switch {
 	case doc.IsDomain():
 		if sib, ok := o.Domains.(Siblings); ok && doc.DomainName() != "" {

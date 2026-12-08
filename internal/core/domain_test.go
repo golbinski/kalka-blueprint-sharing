@@ -254,13 +254,13 @@ func TestDomainIncorporatedAndReferences(t *testing.T) {
 
 	// A blueprint written against v1 shows that v2 is held; one against v9
 	// shows that version is not kept here.
-	depot.write("locker-pickup.md", "---\nkalka_domain: parcels/lockers@v1\n---\n# Locker pickup\n")
+	depot.write("locker-pickup.md", "---\nkalka_parent: parcels/lockers@v1\n---\n# Locker pickup\n")
 	waitStored(t, depot, depot.path("locker-pickup.md"), "Locker pickup")
 	v, err = depot.d.Document(context.Background(), "locker-pickup.md")
 	if err != nil || v.DomainRef == nil || !v.DomainRef.Held || v.DomainRef.Latest != 2 || v.DomainRef.Missing {
 		t.Fatalf("reference: %+v %v", v.DomainRef, err)
 	}
-	depot.write("locker-pickup.md", "---\nkalka_domain: parcels/lockers@v9\n---\n# Locker pickup\n")
+	depot.write("locker-pickup.md", "---\nkalka_parent: parcels/lockers@v9\n---\n# Locker pickup\n")
 	waitStored(t, depot, depot.path("locker-pickup.md"), "@v9")
 	if v, _ = depot.d.Document(context.Background(), "locker-pickup.md"); !v.DomainRef.Missing {
 		t.Fatalf("missing version not flagged: %+v", v.DomainRef)

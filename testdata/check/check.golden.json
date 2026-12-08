@@ -186,9 +186,16 @@
         },
         {
           "line": 2,
-          "rule": "R002",
+          "rule": "F017",
           "severity": "warning",
-          "message": "\"loans\" is not \u003cteam\u003e/\u003cdomain\u003e@v\u003cN\u003e; write for example team-lending/library.reservations@v1"
+          "message": "kalka_domain is a domain document's own name; a blueprint names the domains it rests on in kalka_parent, so it is ignored",
+          "fix": {
+            "text": "kalka_parent: loans",
+            "line": 2,
+            "column": 1,
+            "end_line": 2,
+            "end_column": 20
+          }
         },
         {
           "line": 19,

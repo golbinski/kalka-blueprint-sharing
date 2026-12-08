@@ -352,7 +352,8 @@ export interface Term {
   definition: string
   aliases?: string[]
   forms?: string[]
-  context?: string
+  /** In a blueprint: the domain node a for block changes with it. */
+  for?: string
   see?: string[]
   line: number
   /** The domain node that defines it, in a glossary put together from a domain path. */
@@ -382,7 +383,9 @@ export interface InvariantRow {
   /** The inherited terms it narrows. */
   refines?: string[]
   verified_by: string[]
-  status?: 'new' | 'changed' | 'removed'
+  /** In a blueprint: local (the plan's own), or new to / changing the domain node `for` names. */
+  kind?: 'local' | 'new' | 'changed'
+  for?: string
   /** The heading it is under; its comment anchor is section#id. */
   section?: string
   line: number

@@ -17,13 +17,6 @@ const (
 	advisedStatement = 300
 )
 
-// Values of an invariant's status: what a blueprint does to it.
-const (
-	StatusNew     = "new"
-	StatusChanged = "changed"
-	StatusRemoved = "removed"
-)
-
 // ParentRef is the reserved name of a reference to the parent plan node,
 // parent#<id> (spec 6.18); it cannot be a domain name.
 const ParentRef = "parent"
@@ -40,15 +33,38 @@ type Invariant struct {
 	VerifiedBy []string `json:"verified_by,omitempty"`
 	// Refines are the ancestor domains' terms the invariant narrows.
 	Refines []string `json:"refines,omitempty"`
-	Status  string   `json:"status,omitempty"`
+	// For is the domain node its block is for, "" for a plan-local
+	// invariant; an ID that is a domain item (<domain>#<id>) changes it.
+	For string `json:"for,omitempty"`
 	// Section is the slug of the heading above its block: its comment
 	// anchor is §<section>#<id>.
 	Section string `json:"section,omitempty"`
 	Line    int    `json:"line"`
 }
 
-// Live reports whether the invariant holds after the plan.
-func (v *Invariant) Live() bool { return v.Status != StatusRemoved }
+// What a blueprint's invariant is for the domain (docs/language.md).
+const (
+	ItemLocal   = "local"   // no for: the plan's own, ending with it
+	ItemNew     = "new"     // in a for block, with its own id
+	ItemChanged = "changed" // named by the domain item it changes
+)
+
+// Changes is the domain item an invariant named <domain>#<id> changes.
+func (v *Invariant) Changes() (InvRef, bool) {
+	r, ok := ParseInvRef(v.ID)
+	return r, ok && r.Domain != "" && !r.IsParent()
+}
+
+// Kind is local, new or changed.
+func (v *Invariant) Kind() string {
+	switch _, changed := v.Changes(); {
+	case changed:
+		return ItemChanged
+	case v.For != "":
+		return ItemNew
+	}
+	return ItemLocal
+}
 
 // InvRef is a parsed reference: Domain is "" for the document's own,
 // "parent" for the parent plan node's, or a domain name.
@@ -150,6 +166,7 @@ func (d *Document) invariantBlock(p *langParser, f fence) ([]Invariant, []Affect
 	}
 	var out []Invariant
 	var affects []Affect
+	forNode, items := d.forDecls(p, items, InvariantsInfo, "I008")
 	for _, it := range items {
 		if it.Keyword == "affects" {
 			if d.IsDomain() {
@@ -171,10 +188,14 @@ func (d *Document) invariantBlock(p *langParser, f fence) ([]Invariant, []Affect
 			continue
 		}
 		v := Invariant{ID: it.Name, Statement: it.Text, Line: it.Line, Why: it.one("why"),
-			VerifiedBy: it.values("verified-by"), Refines: it.values("refines"), Status: it.one("status")}
-		if v.Status != "" && d.IsDomain() {
-			p.warn("I008", v.ID, it.Line, "status is for blueprints; a domain document says what holds now, so it is ignored")
-			v.Status = ""
+			VerifiedBy: it.values("verified-by"), Refines: it.values("refines"), For: forNode}
+		if _, changed := v.Changes(); changed && (forNode == "" || d.IsDomain()) {
+			if d.IsDomain() {
+				p.warn("I008", v.ID, it.Line, "an invariant named by a domain item changes it, which is for blueprints; a domain document names its own invariants by id, so it is ignored")
+			} else {
+				p.fail("I018", v.ID, it.Line, "invariant %s changes a domain item; write it in a block that starts with for <domain node>", v.ID)
+			}
+			continue
 		}
 		if utf8.RuneCountInString(v.Statement) > advisedStatement {
 			p.warn("I015", v.ID, it.Line, "the statement has %d characters; keep it under %d and put the rest in why", utf8.RuneCountInString(v.Statement), advisedStatement)
@@ -214,9 +235,6 @@ func (d *Document) invariantChecks() {
 	for _, v := range d.invariants {
 		if v.Section != "" && d.HasNode(v.Section, v.ID) {
 			d.invProblem("I016", v, "a trace step under the same heading has the id %s, so comments on either are ambiguous; give the invariant another id", v.ID)
-		}
-		if !v.Live() {
-			continue
 		}
 		if hasTrace && !guarded[v.ID] {
 			d.invProblem("I030", v, "no trace step guards it; add guards %s to the steps that keep it true, or say in the text why none does", v.ID)

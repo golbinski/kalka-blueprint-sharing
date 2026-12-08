@@ -1,6 +1,6 @@
 ---
 kalka_reference: kalka-blueprint@v2
-kalka_domain: lending/loans@v1
+kalka_parent: lending/loans@v1
 ---
 
 # Remind members of overdue loans
@@ -83,17 +83,12 @@ affects loans#I6
 invariant N1: A loan 22 or more days overdue gets no notice, only a place on the call list
   why a fourth message adds nothing the desk's call does not
   verified-by Test: run the job on a loan 22 days overdue and read the call list
-  status changed
 
 invariant N2: A notice names the title, the branch and the due date, in the words of the loans domain
   verified-by Reviewer: read the notice text for each of the three days
-  status new
-
-invariant N3: A member is phoned before a loan is a week overdue
-  status removed
 ```
 
-N3 is the practice this plan ends, listed with `status: removed` so reviewers see it go; kalka asks nothing of it.
+The plan also ends the desk's practice of phoning a member before a loan is a week overdue: the call list of N1 takes its place.
 
 ## Critical sections
 

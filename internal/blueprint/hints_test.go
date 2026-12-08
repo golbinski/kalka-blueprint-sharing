@@ -58,7 +58,7 @@ func TestHintsEach(t *testing.T) {
 		}
 	}
 	// The domain reference may be the frontmatter key instead of a section.
-	d := mustParse(t, "---\nkalka_reference: kalka-blueprint@v2\nkalka_domain: parcels/delivery@v7\n---\n"+strings.Replace(allSections, "## Domain reference", "## Background", 1))
+	d := mustParse(t, "---\nkalka_reference: kalka-blueprint@v2\nkalka_parent: parcels/delivery@v7\n---\n"+strings.Replace(allSections, "## Domain reference", "## Background", 1))
 	if h := Hints(d); len(h) != 0 {
 		t.Fatalf("domain key: %v", h)
 	}

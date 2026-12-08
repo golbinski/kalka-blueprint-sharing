@@ -1,6 +1,6 @@
 ---
 kalka_reference: kalka-blueprint@v2
-kalka_domain: lending/loans@v1
+kalka_parent: lending/loans@v1
 ---
 # Loan limits
 

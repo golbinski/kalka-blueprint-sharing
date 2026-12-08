@@ -1,6 +1,6 @@
 ---
 kalka_reference: kalka-blueprint@v2
-kalka_domain: lending/loans@v1
+kalka_parent: lending/loans@v1
 ---
 
 # Members renew loans online
@@ -48,14 +48,11 @@ affects loans#I3
 
 invariant N1: An online renewal and a desk renewal of the same loan give the same due date
   verified-by Test: renew from the account page and at the desk, compare
-  status new
 
 invariant N2: A member sees why a renewal was refused, in the words of the loans domain
   verified-by Reviewer: read every refusal message on the account page
-  status new
 
 invariant N3: Every renewal leaves exactly one audit line
-  status new
 ```
 
 N2 is guarded by no step yet: the refusal message is written in the account page, which the trace does not show. N3 has no test yet; the audit table has none.

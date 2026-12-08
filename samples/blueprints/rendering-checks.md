@@ -1,5 +1,5 @@
 ---
-kalka_domain: kalka-core/sync@v1
+kalka_parent: kalka-core/sync@v1
 ---
 
 # Render untrusted plans safely

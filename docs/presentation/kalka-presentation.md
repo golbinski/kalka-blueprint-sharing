@@ -46,7 +46,7 @@ kalka_id: 5b0e7c1d-…
 kalka_owner: ewa@example.org
 kalka_team: parcel-ops
 kalka_parent: 9e4a07b2-…
-kalka_domain: parcel-ops/delivery@v3
+kalka_parent: parcel-ops/delivery@v3
 kalka_issue: jira:PARCEL-412
 ---
 # Redelivery after a failed attempt

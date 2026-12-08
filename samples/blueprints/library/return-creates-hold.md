@@ -3,7 +3,6 @@ kalka_id: 3e9b7a60-1f24-4d8e-b0c5-7a2d91e4f803
 kalka_owner: marek@example.org
 kalka_team: team-lending
 kalka_issue: jira:DEV-123
-kalka_domain: team-lending/library.reservations@v1
 kalka_parent: 8d1c0f2a-4b7e-4c39-9a51-2e6f0b3d7c11
 ---
 

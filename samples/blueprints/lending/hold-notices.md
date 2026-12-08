@@ -1,5 +1,5 @@
 ---
-kalka_domain: lending/loans@v1
+kalka_parent: lending/loans@v1
 ---
 
 # Tell members when a reservation is ready

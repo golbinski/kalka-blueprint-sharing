@@ -8,7 +8,7 @@ base_sha: 618f7edcaba5b7419069a76c039151fd26366718
 
 # Sync domain
 
-The shared language of kalka's sync: what the words in the team's blueprints mean, and what must always hold. Blueprints name the version they were written against with `kalka_domain: kalka-core/sync@v<N>`. The file says `kalka_version: 1`, as a released copy does, so `kalka check --domain` can read it from a repository.
+The shared language of kalka's sync: what the words in the team's blueprints mean, and what must always hold. Blueprints name the version they were written against in `kalka_parent: kalka-core/sync@v<N>`. The file says `kalka_version: 1`, as a released copy does, so `kalka check --domain` can read it from a repository.
 
 ## Glossary
 
@@ -17,43 +17,33 @@ term blueprint: A Markdown file describing an implementation plan. Its body is t
   form blueprints
   alias design doc
   alias design docs
-  context store
 
 term entry: A signed comment, deviation or release in the review log. Entries are only ever appended.
   form entries
-  context store
 
 term owner: The one member who may change a document's plan. Everyone else adds entries.
   form owners
   see release
-  context ownership
 
 term release: The owner's signed entry that makes the plan as it stands version N. Edits not yet released do not travel.
   form releases
-  context ownership
 
 term team log: The signed operations of a team: members, owners, reassignments, transfer decisions. Replayed, it gives the roster.
-  context team log
 
 term replica: A member's copy of a team document. Every member holds one.
   form replicas
-  context replication
 
 term round: One pass of replication for a team: reach a few online members, compare inventories, send and fetch what differs.
   form rounds
   alias sync cycle
-  context replication
 
 term push: A round asked for because something changed here, run soon instead of at the next periodic round.
   form pushes
-  context replication
 
 term rendezvous: The server that introduces machines and relays traffic. It stores nothing and sees no content.
-  context transport
 
 term seed: A small blueprint for an idea split off from a plan whose scope was growing; it is kept until someone takes it up
   form seeds
-  context store
 ```
 
 ## Parts

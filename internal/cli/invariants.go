@@ -78,8 +78,8 @@ func cmdInvariants(args []string, stdout, stderr io.Writer) int {
 				st = "(not found in " + orNone(out.Domain) + ")"
 			}
 			fmt.Fprintf(stdout, "%s", r.Ref)
-			if r.Status != "" {
-				fmt.Fprintf(stdout, " [%s]", r.Status)
+			if r.Kind != "" && r.Kind != bp.ItemLocal {
+				fmt.Fprintf(stdout, " [%s for %s]", r.Kind, r.For)
 			}
 			fmt.Fprintf(stdout, "  %s\n", st)
 			var g []string

@@ -19,7 +19,10 @@ type Row struct {
 	// Refines are the inherited terms the invariant narrows.
 	Refines    []string `json:"refines,omitempty"`
 	VerifiedBy []string `json:"verified_by"`
-	Status     string   `json:"status,omitempty"`
+	// Kind is what a blueprint's invariant is for the domain: local, new
+	// or changed (docs/language.md); For the domain node its block is for.
+	Kind string `json:"kind,omitempty"`
+	For  string `json:"for,omitempty"`
 	// Section is the heading the invariant is under: its anchor is
 	// §<section>#<id>. Empty for a domain invariant.
 	Section string `json:"section,omitempty"`
@@ -44,15 +47,16 @@ func Matrix(doc *bp.Document, c DomainContext, docs Docs) []Row {
 	}
 	rows := []Row{}
 	for _, v := range doc.Invariants() {
-		r := Row{Ref: v.ID, ID: v.ID, Statement: v.Statement, Why: v.Why, VerifiedBy: v.VerifiedBy, Refines: v.Refines, Status: v.Status, Section: v.Section, Line: v.Line, Resolved: true}
+		r := Row{Ref: v.ID, ID: v.ID, Statement: v.Statement, Why: v.Why, VerifiedBy: v.VerifiedBy, Refines: v.Refines, For: v.For, Section: v.Section, Line: v.Line, Resolved: true}
+		if !doc.IsDomain() {
+			r.Kind = v.Kind()
+		}
 		r.GuardedBy = doc.GuardedBy(v.ID)
-		if v.Live() {
-			if hasTrace && len(r.GuardedBy) == 0 {
-				r.Gaps = append(r.Gaps, "unguarded")
-			}
-			if len(v.VerifiedBy) == 0 {
-				r.Gaps = append(r.Gaps, "unverified")
-			}
+		if hasTrace && len(r.GuardedBy) == 0 {
+			r.Gaps = append(r.Gaps, "unguarded")
+		}
+		if len(v.VerifiedBy) == 0 {
+			r.Gaps = append(r.Gaps, "unverified")
 		}
 		rows = append(rows, r.norm())
 	}
@@ -152,8 +156,13 @@ func Impact(dom *bp.Document, blueprints map[string]*bp.Document, ds Domains) []
 	next := dom.DomainVersion() + 1
 	for _, path := range sortedPaths(blueprints) {
 		doc := blueprints[path]
-		ref, ok := bp.ParseDomainRef(fmValue(doc, bp.KeyDomain))
-		if !ok || ref.Domain != name || doc.IsDomain() {
+		var ref bp.DomainRef
+		for _, r := range doc.DomainRefsNamed() {
+			if r.Domain == name {
+				ref = r
+			}
+		}
+		if ref.Domain == "" || doc.IsDomain() {
 			continue
 		}
 		var ps []bp.Problem

@@ -1,5 +1,5 @@
 ---
-kalka_domain: lending/loans@v9
+kalka_parent: lending/loans@v9
 ---
 # Interlibrary loans
 

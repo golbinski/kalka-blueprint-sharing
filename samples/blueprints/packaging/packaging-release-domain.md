@@ -8,7 +8,7 @@ base_sha: 54b089f5733189be0b75fb1704efc8236109de74
 
 # Release packaging
 
-The language of how kalka is built, packaged and published, and what must hold for every release. The packaging team's plans name the version they were written against with `kalka_domain: packaging/release@v<N>`. The file says `kalka_version: 1`, as a released copy does, so `kalka check --domain` can read it from a repository.
+The language of how kalka is built, packaged and published, and what must hold for every release. The packaging team's plans name the version they were written against in `kalka_parent: packaging/release@v<N>`. The file says `kalka_version: 1`, as a released copy does, so `kalka check --domain` can read it from a repository.
 
 ## Glossary
 
@@ -17,32 +17,26 @@ term release: The set of artifacts published for one tag, with the checksum file
   form releases
   see tag
   see pre-release
-  context publish
 
 term tag: A git tag of the form v1.2.3, or v1.2.3-rc1 with a suffix, that starts a release
   form tags
-  context publish
 
 term pre-release: A release whose tag has a hyphen; it is published but not offered as the latest
   form pre-releases
   alias release candidate
   alias release candidates
-  context publish
 
 term artifact: One file a release publishes: an archive, an installer or the checksum file
   form artifacts
   alias build output
   alias build outputs
-  context build
 
 term archive: A zip or tar.gz holding the binaries and a readme for one platform and architecture
   form archives
-  context build
 
 term installer: A per-user Windows setup executable built with NSIS, for one architecture
   form installers
   alias setup program
-  context build
 ```
 
 ## Parts

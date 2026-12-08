@@ -53,7 +53,7 @@ text      = any characters, not empty ;
 - Tabs are S001; the fix writes two spaces.
 - There are no comments (S011): a line starting with `#` or `//` is an error. Say it in the prose around the block.
 - A keyword of your own starts with `x-` and is ignored without a warning. Any other unknown keyword is ignored with warning S020, which suggests the nearest known one.
-- A keyword with multiplicity one, written twice under one item, is S021. A keyword with a fixed set of values (`status`, `change`) given another word is S022.
+- A keyword with multiplicity one, written twice under one item, is S021. A keyword with a fixed set of values (`change`) given another word is S022.
 
 ## 4. The keyword table
 
@@ -61,9 +61,13 @@ text      = any characters, not empty ;
 |---|---|---|---|
 | `goals` | `goal <id>: <text>` | item | `realizes*` |
 | | `criterion <id>: <text>` | item | `realizes*`, `given*`, `when*`, `then*` |
-| `invariants` | `invariant <id>: <statement>` | item | `why`, `verified-by*`, `refines*`, `status` |
+| `invariants` | `for <node>` | declaration, first line | none |
+| | `invariant <id>: <statement>`, or `invariant <domain>#<id>: <statement>` in a `for` block | item | `why`, `verified-by*`, `refines*` |
 | | `affects <ref>` | declaration | none |
-| `glossary` | `term <term>: <definition>` | item | `form*`, `alias*`, `see*`, `context` |
+| | `retires <domain>#<id>` | declaration, in a `for` block | none |
+| `glossary` | `for <node>` | declaration, first line | none |
+| | `term <term>: <definition>` | item | `form*`, `alias*`, `see*` |
+| | `retires <domain>#<term>` | declaration, in a `for` block | none |
 | `trace` | `lane <name>` | section | none |
 | | `step <id>: <text>` | item | `next*`, `back*`, `realizes*`, `covers*`, `ref`, `guards*`, `why`, `change` |
 
@@ -74,11 +78,9 @@ text      = any characters, not empty ;
 | `why` | text | Why it holds, or why the step exists. |
 | `verified-by` | text | How the invariant is checked: a reference (`gh:…`) or a check a person makes, starting `Reviewer:`. |
 | `refines` | term | An inherited term the invariant narrows (specification 6.12). |
-| `status` | `new`, `changed`, `removed` | What the plan does to the invariant. Not in a domain document. |
 | `form` | text | Another form of the term (a plural). |
 | `alias` | text | A word people also use that the plan should not (G020). |
 | `see` | term | A related term of the same glossary or of a domain above. |
-| `context` | text | The bounded context. |
 | `next`, `back` | ref, optional label | A following step, or a step the flow returns to. |
 | `covers` | ref | An acceptance criterion of the document the step demonstrates. |
 | `ref` | ref | `scheme:payload`, resolved by a plugin. |
@@ -130,26 +132,47 @@ affects library#L1
 invariant N1: A copy on hold is never put back on the shelf
   why the queue head would lose it
   verified-by gh:test/holds_test.py#L62-L90
-  status new
 ```
 
 `affects` names an invariant of another document the plan touches: `<domain>#<id>` or `parent#<id>`. A block may hold only `affects` lines.
 
-### 7.3 glossary
+### 7.3 What a plan does to its domains
 
-The shared words of a domain, or of a plan that names no domain (specification 6.16).
+A blueprint's own invariants and terms are the plan's: they hold for its work and sit below its domain path, never replacing a word or rule there (D010). What the plan does to a domain node is said in a block whose first line is `for <node>` (S032), naming a node on the blueprint's domain path or a new child of one (D040). In it an item with its own id is new to that node; an item named by the node's item, `<domain>#<id>`, changes it (D041); `retires` removes one (D042). A change or `retires` outside a `for` block is I018. Domain documents use none of these (I008, G009): their history is their versions.
+
+```invariants v2
+for library.loans
+
+invariant N1: Online and desk renewals give the same due date
+  verified-by gh:test/renew_test.py#L10-L40
+invariant library.loans#L3: A loan is renewed at most three times
+  verified-by gh:test/renew_test.py#L42-L60
+retires library.loans#L5
+```
+
+```glossary v2
+for library
+
+term renewal: Another loan period for a copy already lent
+retires library#overdue-slip
+```
+
+A term is named by its slug in `retires`: lower case, spaces as dashes. The domain owner adopts the changes into the next domain version (specification 6.12).
+
+### 7.4 glossary
+
+The shared words of a domain, or of a plan (specification 6.16). A plan's own terms are linked together with its domain path's.
 
 ```glossary v2
 term queue head: The member whose reservation is first in the queue
   form queue heads
   alias next in line
   see member
-  context reservations
 ```
 
 A term's name may hold spaces and ends at the first `: `. A word names one entry: the same term, form or alias in two entries is G012.
 
-### 7.4 trace
+### 7.5 trace
 
 One process at two or more levels, most abstract first, and the links between them. Defined in full in [`trace.md`](trace.md).
 

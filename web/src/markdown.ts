@@ -207,7 +207,7 @@ md.core.ruler.push('kalka_link', (state) => {
 // termDef is a term's hover text: the definition, where it is defined in
 // a domain path, and the invariants that narrow it (refines, spec 6.12).
 export function termDef(t: Term, alias = false): string {
-  let def = (alias ? `An alias of “${t.term}”: ` : '') + t.definition + (t.context ? ` (${t.context})` : '')
+  let def = (alias ? `An alias of “${t.term}”: ` : '') + t.definition + (t.for ? ` (for ${t.for})` : '')
   if (t.domain) def += ` — ${t.domain}`
   for (const r of t.refined ?? []) def += `\nNarrowed by ${r.domain}#${r.id}: ${r.statement}`
   return def

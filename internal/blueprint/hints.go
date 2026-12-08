@@ -56,7 +56,7 @@ func Hints(d *Document) []Problem {
 		have[h.Slug] = true
 		have[trailingDup.ReplaceAllString(h.Slug, "")] = true
 	}
-	if v, ok := d.Frontmatter().Get(KeyDomain); ok && domainRefRe.MatchString(v) {
+	if len(d.DomainRefsNamed()) > 0 || d.PlanParent() != "" {
 		have["domain-reference"] = true
 	}
 	if len(d.invariants) > 0 {

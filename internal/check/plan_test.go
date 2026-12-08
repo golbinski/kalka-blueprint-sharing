@@ -196,8 +196,8 @@ func TestGoalsBlock(t *testing.T) {
 // sibling is named where it claims a goal, never quoted.
 func TestAgentContext(t *testing.T) {
 	c := plans(t, func(d string) {
-		planDoc(t, d, "epic.md", epicID, "", "kalka_issue: jira:DEV-100\n", "Holds", goals(epicGoals)+invs("invariant E1: A hold is never lent\n"))
-		planDoc(t, d, "leaf.md", leafID, epicID, "kalka_domain: lending/library.reservations@v1\n", "Hold record", goals(criterion))
+		planDoc(t, d, "epic.md", epicID, "", "kalka_issue: jira:DEV-100\nkalka_parent: lending/library.reservations@v1\n", "Holds", goals(epicGoals)+invs("invariant E1: A hold is never lent\n"))
+		planDoc(t, d, "leaf.md", leafID, epicID, "", "Hold record", goals(criterion))
 		planDoc(t, d, "sibling.md", storyID, epicID, "", "Sibling", goals("criterion AC7: secret\n  realizes parent#G2\n  then x\n"))
 	})
 	f := library(t, nil)

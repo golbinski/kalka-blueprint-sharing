@@ -120,10 +120,10 @@ func TestDomainRules(t *testing.T) {
 		ds   Domains
 		want string
 	}{
-		{"kalka_domain: lending/loans@v2", f, ""},
-		{"kalka_domain: lending/loans@v1", f, "R001 R003"},
-		{"kalka_domain: lending/loans@v2", nil, "R001"},
-		{"kalka_domain: loans", f, "R002"},
+		{"kalka_parent: lending/loans@v2", f, ""},
+		{"kalka_parent: lending/loans@v1", f, "R001 R003"},
+		{"kalka_parent: lending/loans@v2", nil, "R001"},
+		{"kalka_parent: lending/loans", f, "R002"},
 		{"kalka_title: no domain", f, ""},
 	} {
 		if got := rules(c.fm, c.ds); got != c.want {
@@ -159,7 +159,7 @@ func lendingFolder(t *testing.T) *Folder {
 }
 
 func plan(t *testing.T, version, body string) *bp.Document {
-	d, err := bp.Parse([]byte("---\nkalka_domain: lending/loans@" + version + "\n---\n# Renewals\n\n" + body))
+	d, err := bp.Parse([]byte("---\nkalka_parent: lending/loans@" + version + "\n---\n# Renewals\n\n" + body))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -215,8 +215,8 @@ func TestDomainInvariantsAndTerms(t *testing.T) {
 	}
 }
 
-// A blueprint that names no domain is linked and checked against its own
-// glossary, as a domain document is against its (spec 6.16).
+// A blueprint is linked and checked against its own glossary, a leaf
+// below its domain path when it names one (spec 6.16).
 func TestOwnGlossary(t *testing.T) {
 	src := "# Shelving\n\n```glossary v2\nterm returns cart: The trolley returned books wait on\n  alias trolley\n```\n\nEach book on the Trolley is labelled.\n"
 	d, err := bp.Parse([]byte(src))
@@ -239,11 +239,16 @@ func TestOwnGlossary(t *testing.T) {
 	if alias == nil || !strings.Contains(alias.Message, "this blueprint's glossary") || alias.Fix == nil || alias.Fix.Text != "Returns cart" {
 		t.Errorf("alias %+v", alias)
 	}
-	// Naming a domain, the blueprint's own block is code and links nothing.
-	d, _ = bp.Parse([]byte("---\nkalka_domain: lending/loans@v1\n---\n" + src))
+	// Naming a domain, its own words are linked below the domain's.
+	d, _ = bp.Parse([]byte("---\nkalka_parent: lending/loans@v1\n---\n" + src))
 	r = Document(d, Options{Domains: lendingFolder(t)})
-	if r.Glossary.Own || !strings.Contains(ruleList(r.Problems, "G"), "G008") || strings.Contains(ruleList(r.Problems, "G"), "G020") {
-		t.Errorf("with a domain: %+v %q", r.Glossary, ruleList(r.Problems, "G"))
+	if len(r.Glossary.Terms) != 3 || r.Glossary.Terms[2].Term != "returns cart" || ruleList(r.Problems, "GD") != "G020" {
+		t.Errorf("with a domain: %+v %q", r.Glossary, ruleList(r.Problems, "GD"))
+	}
+	// A word of the path redefined outside a for block is D010.
+	d, _ = bp.Parse([]byte("---\nkalka_parent: lending/loans@v1\n---\n# Loans\n\n```glossary v2\nterm loan: A book out\n```\n"))
+	if got := ruleList(Document(d, Options{Domains: lendingFolder(t)}).Problems, "D"); got != "D010" {
+		t.Errorf("redefined: %q", got)
 	}
 }
 

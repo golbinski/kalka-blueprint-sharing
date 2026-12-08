@@ -33,7 +33,7 @@ type Glossary struct {
 // for a domain document, its own path; for a blueprint that names no
 // domain, its own blocks.
 func GlossaryOf(doc *bp.Document, c DomainContext) Glossary {
-	if !doc.IsDomain() && len(bp.DomainList(fmValue(doc, bp.KeyDomain))) == 0 {
+	if !doc.IsDomain() && len(c.Paths) == 0 {
 		g := Glossary{State: GlossaryNone, Terms: doc.Glossary()}
 		if len(g.Terms) > 0 {
 			g.State, g.Own = GlossaryHeld, true
@@ -68,13 +68,22 @@ func GlossaryOf(doc *bp.Document, c DomainContext) Glossary {
 	}
 	g.State = GlossaryHeld
 	seen := map[string]bool{}
+	words := map[string]bool{}
 	for _, p := range c.Paths {
 		for _, t := range termsOf(p) {
 			k := t.Domain + "#" + bp.PhraseKey(t.Term)
 			if !seen[k] {
 				seen[k] = true
+				words[bp.PhraseKey(t.Term)] = true
 				g.Terms = append(g.Terms, t)
 			}
+		}
+	}
+	// The plan's own words are a leaf below the path (spec 6.16): linked
+	// together with it, never replacing a word the path defines.
+	for _, t := range doc.Glossary() {
+		if !words[bp.PhraseKey(t.Term)] {
+			g.Terms = append(g.Terms, t)
 		}
 	}
 	return g.norm()
@@ -194,9 +203,6 @@ func invariantProblems(doc *bp.Document, c DomainContext, ds Domains) []bp.Probl
 func verifiedRefs(doc *bp.Document) []refUse {
 	var out []refUse
 	for _, v := range doc.Invariants() {
-		if !v.Live() {
-			continue
-		}
 		for _, s := range v.VerifiedBy {
 			if _, _, ok := bp.PluginRef(s); ok {
 				out = append(out, refUse{s, "invariant " + v.ID, v.Line, v.ID})

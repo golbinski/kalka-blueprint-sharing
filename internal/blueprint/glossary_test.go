@@ -68,7 +68,6 @@ func TestGlossaryBlocks(t *testing.T) {
 		{"missing definition", g("term loan:\n"), 0, ""},
 		{"unknown keyword and see", g("term loan: a\n  defintion b\n  see fine\n"), 1, "G016"},
 		{"too long", g("term " + strings.Repeat("a", 61) + ": x\n"), 0, "G013"},
-		{"context once", g("term loan: a\n  context lending\n"), 1, ""},
 	} {
 		d, err := Parse([]byte(loansDomain + c.body))
 		if err != nil {
@@ -86,7 +85,7 @@ func TestGlossaryBlocks(t *testing.T) {
 		{"retired version", "```glossary v1\n- term: \"loan\"\n```\n", "S012"},
 		{"yaml", g("- term: \"loan\"\n  definition: \"a\"\n"), "S010"},
 		{"unknown keyword", g("term loan: a\n  defintion b\n"), "S020"},
-		{"context twice", g("term loan: a\n  context x\n  context y\n"), "S021"},
+		{"context is no keyword", g("term loan: a\n  context x\n"), "S020"},
 		{"empty", g(""), "S031"},
 	} {
 		d, _ := Parse([]byte(loansDomain + c.body))
@@ -95,20 +94,24 @@ func TestGlossaryBlocks(t *testing.T) {
 		}
 	}
 	// The parts of an entry.
-	d, _ := Parse([]byte(loansDomain + g("term member: A person registered with the library\n  alias patron\n  alias reader\n  form members\n  see loan\n  context desk\nterm loan: a\n")))
-	if m := d.Glossary()[0]; m.Term != "member" || strings.Join(m.Aliases, ",") != "patron,reader" || strings.Join(m.Forms, ",") != "members" || m.Context != "desk" || m.See[0] != "loan" || m.Line != 10 {
+	d, _ := Parse([]byte(loansDomain + g("term member: A person registered with the library\n  alias patron\n  alias reader\n  form members\n  see loan\nterm loan: a\n")))
+	if m := d.Glossary()[0]; m.Term != "member" || strings.Join(m.Aliases, ",") != "patron,reader" || strings.Join(m.Forms, ",") != "members" || m.See[0] != "loan" || m.Line != 10 {
 		t.Errorf("entry %+v", m)
 	}
-	// A blueprint that names no domain keeps its own glossary; one that
-	// names a domain is linked against the domain's, and its own is code.
+	// Every blueprint keeps its own glossary: a leaf below its domain path.
+	// context is no keyword any more.
 	block := "# Plan\n\n" + g("term loan: a\n")
 	d, _ = Parse([]byte(block))
 	if got := rulesOf(d, "G"); got != "" || len(d.Glossary()) != 1 {
 		t.Errorf("glossary in a blueprint with no domain: %q, %d terms", got, len(d.Glossary()))
 	}
-	d, _ = Parse([]byte("---\nkalka_domain: lending/loans@v2\n---\n" + block))
-	if got := rulesOf(d, "G"); got != "G008" || d.Glossary() != nil {
+	d, _ = Parse([]byte("---\nkalka_parent: lending/loans@v2\n---\n" + block))
+	if got := rulesOf(d, "G"); got != "" || len(d.Glossary()) != 1 {
 		t.Errorf("glossary in a blueprint that names a domain: %q", got)
+	}
+	d, _ = Parse([]byte(loansDomain + g("term loan: a\n  context desk\n")))
+	if got := rulesOf(d, "S"); got != "S020" {
+		t.Errorf("context: %q", got)
 	}
 }
 

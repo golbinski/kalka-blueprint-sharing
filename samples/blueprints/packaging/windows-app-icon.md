@@ -1,6 +1,6 @@
 ---
 kalka_reference: kalka-blueprint@v2
-kalka_domain: packaging/release@v1
+kalka_parent: packaging/release@v1
 repo: golbinski/kalka-blueprint-sharing
 base_sha: 8d56d5b47dbb7bfe0316f8b128fa1b8ed658c160
 repos:
@@ -59,7 +59,6 @@ affects release#I4
 invariant A1: The icon group with the lowest id in kalka-desktop.exe is the app icon
   why Explorer takes icon index 0 to be the lowest id
   verified-by gh:internal/winres/winres_test.go#L14-L62
-  status new
 ```
 
 - [TestLinkedIcon](gh:internal/winres/winres_test.go#L14-L62) links the object into Windows programs for amd64 and arm64 and reads both groups back.

@@ -67,10 +67,11 @@ func Document(doc *bp.Document, o Options) Result {
 	var r Result
 	ps := append([]bp.Problem(nil), doc.Problems()...)
 	ps = append(ps, bp.Hints(doc)...)
-	r.Context = domainContext(doc, o.Domains)
+	r.Context = domainContext(doc, o.Domains, o.Docs)
 	r.Glossary = GlossaryOf(doc, r.Context)
 	ps = append(ps, domainRefProblems(doc, r.Context, r.Glossary, o.Domains)...)
 	ps = append(ps, treeProblems(doc, r.Context, o.Domains)...)
+	ps = append(ps, forProblems(doc, r.Context)...)
 	ps = append(ps, termProblems(doc, r.Glossary)...)
 	ps = append(ps, qualifyProblems(doc, r.Context, r.Glossary)...)
 	ps = append(ps, invariantProblems(doc, r.Context, o.Domains)...)
@@ -105,19 +106,16 @@ func Sort(ps []bp.Problem) {
 	})
 }
 
-// domainRefProblems checks `kalka_domain:` of a blueprint (R001 to R003).
+// domainRefProblems checks the domain pins a blueprint rests on, its own
+// in `kalka_parent:` or, for a story, its epic's (R001 to R003).
 func domainRefProblems(doc *bp.Document, c DomainContext, g Glossary, ds Domains) []bp.Problem {
 	if doc.IsDomain() {
 		return nil
 	}
-	raw, has := doc.Frontmatter().Get(bp.KeyDomain)
-	if !has || raw == "" {
-		return nil
-	}
-	line := doc.Frontmatter().KeyLine(bp.KeyDomain)
+	line := doc.Frontmatter().KeyLine(bp.KeyParent)
 	var out []bp.Problem
-	for _, item := range bp.DomainList(raw) {
-		if _, ok := bp.ParseDomainRef(item); !ok {
+	for _, item := range doc.ParentItems() {
+		if _, ok := bp.ParseDomainRef(item); !ok && strings.Contains(item, "/") {
 			out = append(out, bp.NewProblem("R002", line, fmt.Sprintf("%q is not <team>/<domain>@v<N>; write for example team-lending/library.reservations@v1", item)))
 		}
 	}

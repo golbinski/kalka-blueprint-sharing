@@ -110,14 +110,14 @@ type DomainContext struct {
 	ByName map[string]*bp.Document
 }
 
-func domainContext(doc *bp.Document, ds Domains) DomainContext {
+func domainContext(doc *bp.Document, ds Domains, docs Docs) DomainContext {
 	c := DomainContext{ByName: map[string]*bp.Document{}}
 	if doc.IsDomain() {
 		if doc.DomainName() != "" {
 			c.Paths = []DomainPath{ownPath(doc, ds)}
 		}
 	} else {
-		for _, r := range doc.DomainRefsNamed() {
+		for _, r := range scopeOf(doc, docs) {
 			c.Paths = append(c.Paths, ResolvePath(r, ds))
 		}
 	}
@@ -129,6 +129,27 @@ func domainContext(doc *bp.Document, ds Domains) DomainContext {
 		}
 	}
 	return c
+}
+
+// scopeOf are the domain pins a blueprint rests on (spec 6.18): a
+// top-level blueprint's own, in kalka_parent; a story's are its root
+// epic's, as released, followed up the plan tree. None when an epic
+// above is not here or the parents lead back (P010, P012 say so).
+func scopeOf(doc *bp.Document, docs Docs) []bp.DomainRef {
+	seen := map[string]bool{}
+	for d := doc; ; {
+		up := d.PlanParent()
+		if up == "" {
+			return d.DomainRefsNamed()
+		}
+		if seen[up] || docs == nil || len(seen) > 64 {
+			return nil
+		}
+		seen[up] = true
+		if d = docs.ByID(up); d == nil {
+			return nil
+		}
+	}
 }
 
 // Complete reports whether every path is complete.
@@ -201,11 +222,8 @@ func treeProblems(doc *bp.Document, c DomainContext, ds Domains) []bp.Problem {
 	var out []bp.Problem
 	fm := doc.Frontmatter()
 	// A domain node's path starts at its parent pin; a blueprint's at the
-	// domains it names.
-	pin := fm.KeyLine(bp.KeyDomain)
-	if doc.IsDomain() {
-		pin = fm.KeyLine(bp.KeyParent)
-	}
+	// domains its kalka_parent names, or its epic's.
+	pin := fm.KeyLine(bp.KeyParent)
 	for _, p := range c.Paths {
 		switch {
 		case p.Cycle:
@@ -339,7 +357,7 @@ type Siblings interface {
 // common ancestor (D021).
 func diamond(doc *bp.Document, c DomainContext) []bp.Problem {
 	var out []bp.Problem
-	line := doc.Frontmatter().KeyLine(bp.KeyDomain)
+	line := doc.Frontmatter().KeyLine(bp.KeyParent)
 	for i := 0; i < len(c.Paths); i++ {
 		for j := i + 1; j < len(c.Paths); j++ {
 			a, b := c.Paths[i], c.Paths[j]

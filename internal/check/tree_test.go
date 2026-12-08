@@ -143,17 +143,17 @@ func blueprintIn(t *testing.T, fm, body string) *bp.Document {
 func TestPlanOnTheTree(t *testing.T) {
 	f := library(t, nil)
 	o := Options{Domains: f.Tree(), Docs: f}
-	d := blueprintIn(t, "kalka_domain: lending/library.reservations@v1", "A patron's hold.\n\n"+invs("affects library#L1\naffects library.reservations#R1\n"))
+	d := blueprintIn(t, "kalka_parent: lending/library.reservations@v1", "A patron's hold.\n\n"+invs("affects library#L1\naffects library.reservations#R1\n"))
 	if got := ruleList(Document(d, o).Problems, "GIDR"); got != "G020" {
 		t.Errorf("one branch: %q", got)
 	}
 	// An invariant of a domain off the path.
-	d = blueprintIn(t, "kalka_domain: lending/library.reservations@v1", invs("affects library.fines#F1\n"))
+	d = blueprintIn(t, "kalka_parent: lending/library.reservations@v1", invs("affects library.fines#F1\n"))
 	if got := ruleList(Document(d, o).Problems, "I"); got != "I020" {
 		t.Errorf("off the path: %q", got)
 	}
 	// Two branches: hold means two things; library pinned at two versions.
-	two := "kalka_domain: [lending/library.reservations@v1, lending/library.fines@v1]"
+	two := "kalka_parent: [lending/library.reservations@v1, lending/library.fines@v1]"
 	d = blueprintIn(t, two, "A hold, a library.fines#hold and a member.\n")
 	r := Document(d, o)
 	if got := ruleList(r.Problems, "D"); got != "D021 D020" {
@@ -179,7 +179,7 @@ func TestNewerVersionTouched(t *testing.T) {
 		{"A loan ends.\n", ""},
 		{"A fine is charged.\n", "R003"},
 	} {
-		d := blueprintIn(t, "kalka_domain: lending/loans@v1", c.body)
+		d := blueprintIn(t, "kalka_parent: lending/loans@v1", c.body)
 		if got := ruleList(Document(d, o).Problems, "R"); got != c.want {
 			t.Errorf("%q: %q, want %q", c.body, got, c.want)
 		}

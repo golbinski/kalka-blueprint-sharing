@@ -1,6 +1,6 @@
 ---
 kalka_reference: kalka-blueprint@v2
-kalka_domain: packaging/release@v1
+kalka_parent: packaging/release@v1
 repo: golbinski/kalka-blueprint-sharing
 base_sha: 54b089f5733189be0b75fb1704efc8236109de74
 ticket: PKG-12
@@ -59,7 +59,6 @@ affects release#I3
 
 invariant W1: A tagged run publishes an installer for each Windows architecture, or fails
   verified-by Reviewer: the tagged run's log has a wrote line for both installers
-  status new
 ```
 
 - A local run of the release tool for `windows/amd64` with version `0.1.0-rc1` writes `kalka_0.1.0-rc1_windows_amd64_setup.exe`.
