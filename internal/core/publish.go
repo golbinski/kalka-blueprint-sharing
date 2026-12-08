@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/golbinski/kalka/internal/addr"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -255,6 +256,15 @@ func (d *Node) releaseLocked(f *store.File, doc *bp.Document, h *held, personal 
 		}
 		if len(metaKeys) == 0 {
 			return res, false, errors.New("nothing changes: the properties already have these values")
+		}
+	}
+	// A domain release takes up every decision not stamped yet: that
+	// release is the version the adopted items carry (spec 6.21).
+	if doc.IsDomain() {
+		for _, s := range doc.FileProposals() {
+			if s.Decision != nil && s.Stamped == 0 && !slices.Contains(o.incorporates, s.DecisionID) {
+				o.incorporates = append(o.incorporates, s.DecisionID)
+			}
 		}
 	}
 	for _, x := range o.incorporates {

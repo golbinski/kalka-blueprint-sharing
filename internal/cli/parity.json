@@ -35,6 +35,8 @@
     { "command": "meta", "class": "workflow", "action": "doc.meta" },
     { "command": "track", "class": "workflow", "action": "doc.track" },
     { "command": "approve", "class": "workflow", "action": "doc.approve" },
+    { "command": "propose", "class": "workflow", "action": "domain.propose" },
+    { "command": "adopt", "class": "workflow", "action": "domain.adopt" },
     { "command": "context", "class": "view", "place": "Document view, More, Context for an agent" },
     { "command": "graph", "class": "view", "place": "The Graph tab of the document bar" },
     { "command": "seeds", "class": "view", "place": "Seeds" },

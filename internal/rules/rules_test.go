@@ -16,7 +16,7 @@ var update = flag.Bool("update", false, "rewrite docs/rules.md and the rule list
 func emitted(t *testing.T) map[string][]string {
 	t.Helper()
 	out := map[string][]string{}
-	re := regexp.MustCompile(`"([FBSTGIPDRH][0-9]{3})"`)
+	re := regexp.MustCompile(`"([FBSTGIPDARH][0-9]{3})"`)
 	root := filepath.Join("..", "..")
 	for _, dir := range []string{"internal", "cmd"} {
 		err := filepath.WalkDir(filepath.Join(root, dir), func(p string, d os.DirEntry, err error) error {

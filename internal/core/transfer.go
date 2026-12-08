@@ -90,6 +90,11 @@ func (d *Node) transfer(path, to, mode string, takeOver bool) (TransferResult, e
 	if err != nil || !dst.isMember(d.self.Email, d.pub) {
 		return res, &Error{Kind: KindNotMember, Msg: fmt.Sprintf("you are not a member of %s: only a member of both teams can copy or move a document between them", dt.Name)}
 	}
+	if f.Doc.IsDomain() && mode == bp.ModeMove {
+		if why := openProposals(f.Doc); why != "" {
+			return res, &Error{Kind: KindOpenProposals, Msg: "a domain moves only when every proposal on it is resolved: " + why}
+		}
+	}
 	if f.Doc.IsDomain() {
 		if other := d.domainHolder(dst, f.Doc.DomainName(), ""); other != "" {
 			return res, &Error{Kind: KindDomainExists, Msg: fmt.Sprintf("%s already holds domain %s (%s); a team has one document per domain", dt.Name, f.Doc.DomainName(), other)}

@@ -17,6 +17,13 @@ const (
 	KindNotShared    = "not-shared"
 	KindDisputed     = "disputed"
 	KindDomainExists = "domain-exists"
+	// Adoption (spec 6.21).
+	KindNotApproved     = "not-approved"
+	KindDomainNotHeld   = "domain-not-held"
+	KindAlreadyDecided  = "already-decided"
+	KindOpenProposals   = "open-proposals"
+	KindAdoptConflict   = "adopt-conflict"
+	KindNothingProposed = "nothing-proposed"
 	// KindKeyEdited: a release refused over kalka_ keys changed by hand
 	// (spec 6.20).
 	KindKeyEdited = "kalka-key-edited"

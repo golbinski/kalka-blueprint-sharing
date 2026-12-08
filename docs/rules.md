@@ -160,6 +160,15 @@ Every diagnostic of `kalka check` and of the app has one of these ids (specifica
 | `D041` | error | **Changed item not found.** An invariant named by a domain item changes one the node does not have at the version on the path, or is in a block for another node. |
 | `D042` | error | **retires names nothing.** `retires` names a domain item that is not on the path: no such node, invariant or term at the pinned version. |
 
+## Adoption (A)
+
+| Rule | Severity | What it means |
+|---|---|---|
+| `A001` | info | **Adopted and released.** An item of a for block was adopted by the domain's owner, and a release of the domain carries it; the message names its id there. |
+| `A002` | info | **Adopted, not released yet.** The domain's owner adopted an item of a for block; no release of the domain carries it yet. |
+| `A003` | info | **Declined.** The domain's owner declined an item of a for block, with the reason when one was given. |
+| `A004` | info | **Proposal open.** An item of a for block was proposed to its domain, and the owner has not decided yet. |
+
 ## References to other documents (R)
 
 | Rule | Severity | What it means |

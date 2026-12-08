@@ -223,6 +223,8 @@ export interface ApproveResult {
   changed: boolean
   entry?: string
   state: string
+  /** What approving proposed to each domain its for blocks name (spec 6.21). */
+  proposed?: { node: string; domain?: string; proposal?: string; items?: number; re?: string; skipped?: string }[]
 }
 
 export interface ExportState {
@@ -696,6 +698,62 @@ export interface DomainInfo {
   parent_rel?: string
   /** Subdomains held here. */
   children?: string[]
+  /** Proposals filed on this domain, oldest first (spec 6.21). */
+  proposals?: ProposalView[]
+  can_propose?: boolean
+  can_adopt?: boolean
+}
+
+/** One item a proposal carries: new, a change of a domain item, or its retirement. */
+export interface ProposalItem {
+  kind: 'invariant' | 'term'
+  name: string
+  case: 'new' | 'change' | 'retire'
+  base?: number
+  hash: string
+  text: string
+}
+
+export interface DecisionItem {
+  name: string
+  adopted: boolean
+  as?: string
+  reason?: string
+}
+
+/** A proposal on a domain and what became of it (spec 6.21). */
+export interface ProposalView {
+  id: string
+  author: string
+  at: string
+  proposal: {
+    target: string
+    direct?: boolean
+    source_team?: string
+    source_id?: string
+    source_version?: number
+    re?: string
+    items: ProposalItem[]
+  }
+  decision?: { re: string; on: number; items: DecisionItem[] }
+  decided_by?: string
+  decision_id?: string
+  /** The domain release that carries the adopted items. */
+  stamped?: number
+  superseded?: string
+  outcome: '' | 'accepted' | 'partial' | 'declined'
+  open: boolean
+  source_rel?: string
+  source_title?: string
+}
+
+export interface AdoptResult {
+  path: string
+  decision: string
+  outcome: string
+  adopted: Record<string, string>
+  declined: string[]
+  stale?: string[]
 }
 /** A blueprint's `kalka_domain:` reference (spec 6.12). */
 export interface DomainRefView {
@@ -1017,6 +1075,11 @@ export const api = {
   bud: (r: { path: string; from?: string; title: string; problem?: string; why?: string }) => call<BudResult>('POST', '/api/seeds', r),
   backlink: (seed: string, parent: string, from?: string) => call<{ entry: string }>('POST', '/api/backlink', { seed, parent, from }),
   promote: (path: string) => call<{ ok: boolean }>('POST', '/api/promote', { path }),
+  /** A direct proposal on a domain document (spec 6.21). */
+  propose: (path: string, text: string) => call<{ proposal: string; items: number }>('POST', '/api/propose', { domain: path, text }),
+  /** The domain owner's decision on a proposal. */
+  adopt: (path: string, proposal: string, adopt: Record<string, string>, decline: Record<string, string>) =>
+    call<AdoptResult>('POST', '/api/adopt', { path, proposal, adopt, decline }),
   approve: (path: string, note: string, incorporates: string[], takeOver = false) =>
     call<ApproveResult>('POST', '/api/approve', { path, note, incorporates, take_over: takeOver }),
   /** The graph, and the reader's tracker status of its cards' issues: an overlay, never in kalka graph. */

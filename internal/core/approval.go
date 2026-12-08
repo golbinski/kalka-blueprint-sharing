@@ -30,6 +30,9 @@ type ApproveResult struct {
 	Changed  bool   `json:"changed"`
 	Entry    string `json:"entry,omitempty"`
 	State    string `json:"state"`
+	// Proposed says, per for node, what approving proposed to its domain
+	// (spec 6.21); approval never waits for it.
+	Proposed []ProposeLine `json:"proposed,omitempty"`
 }
 
 // approvalAt is the approval state of the team document doc at path, over
@@ -145,7 +148,11 @@ func (d *Node) Approve(path, note string, incorporates []string) (ApproveResult,
 	} else if len(incorporates) > 0 {
 		return res, errors.New("there are no unreleased edits: --incorporates names the deviations a release takes up")
 	}
-	return d.appendApproval(res, approvalNote)
+	res, err = d.appendApproval(res, approvalNote)
+	if err == nil && res.Changed {
+		res.Proposed, _ = d.ProposeFrom(res.Path)
+	}
+	return res, err
 }
 
 // appendApproval appends the approved entry citing the latest release of

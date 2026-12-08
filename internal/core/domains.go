@@ -38,6 +38,22 @@ type DomainInfo struct {
 	// Children are the subdomains held here that name this node's domain
 	// as their parent.
 	Children []string `json:"children,omitempty"`
+	// Proposals are the proposals filed on this domain, oldest first
+	// (spec 6.21); CanPropose and CanAdopt say whether the local user may
+	// file one, and decide one.
+	Proposals  []ProposalView `json:"proposals,omitempty"`
+	CanPropose bool           `json:"can_propose,omitempty"`
+	CanAdopt   bool           `json:"can_adopt,omitempty"`
+}
+
+// ProposalView is a proposal on a domain as the view shows it: its state,
+// the outcome in a word, and the source blueprint when it is held here.
+type ProposalView struct {
+	bp.ProposalState
+	Outcome     string `json:"outcome"`
+	Open        bool   `json:"open"`
+	SourceRel   string `json:"source_rel,omitempty"`
+	SourceTitle string `json:"source_title,omitempty"`
 }
 
 // DomainRefView is a blueprint's `kalka_domain:` reference (spec 6.12).
@@ -158,6 +174,20 @@ func (d *Node) domainInfo(live string, doc *bp.Document, viewing int64) (*Domain
 		di.Version = head.Release.Version
 	}
 	di.Owner, _ = nextReleaser(ch, doc.Owner())
+	if viewing == 0 && di.Version > 0 {
+		di.CanPropose = h.isMember(d.self.Email, d.pub)
+		head, _ := ch.Head()
+		di.CanAdopt = di.Owner != "" && bp.SameEmail(di.Owner, d.self.Email) && bp.SameEmail(head.Release.Owner, d.self.Email)
+		for _, s := range doc.FileProposals() {
+			v := ProposalView{ProposalState: s, Outcome: s.Outcome(), Open: s.Open()}
+			if id := s.Proposal.SourceID; id != "" {
+				if f, err := d.Store.Find(id); err == nil && f != nil {
+					v.SourceRel, v.SourceTitle = d.rel(f.Path), f.Doc.Title()
+				}
+			}
+			di.Proposals = append(di.Proposals, v)
+		}
+	}
 	return di, incorporated(ch)
 }
 
@@ -308,6 +338,19 @@ func (s storeDomains) movedStubs(team, domain string) []movedStub {
 		}
 	}
 	return out
+}
+
+// DomainLog implements check.Logs: the live document of team/domain.
+func (s storeDomains) DomainLog(team, domain string) *bp.Document {
+	for _, in := range s.d.Store.FindDomain(team, domain) {
+		if in.Duplicate {
+			continue
+		}
+		if f, err := s.d.Store.Load(in.Path); err == nil && f.Doc.IsDomain() {
+			return f.Doc
+		}
+	}
+	return nil
 }
 
 // Moved implements check.Moves: where a domain with no live document

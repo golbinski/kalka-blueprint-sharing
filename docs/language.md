@@ -157,7 +157,7 @@ term renewal: Another loan period for a copy already lent
 retires library#overdue-slip
 ```
 
-A term is named by its slug in `retires`: lower case, spaces as dashes. The domain owner adopts the changes into the next domain version (specification 6.12).
+A term is named by its slug in `retires`: lower case, spaces as dashes. Approving the blueprint proposes each block's items to its node; the node's owner adopts or declines each one, and the next domain release carries what was adopted (specification 6.21). The checker then says per item what became of it: adopted and released with its id there (A001), adopted (A002), declined with the reason (A003), or still open (A004).
 
 ### 7.4 glossary
 

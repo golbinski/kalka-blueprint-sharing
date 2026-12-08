@@ -436,6 +436,24 @@ var all = []Rule{
 		Why:     "A removal must say what it removes.",
 		Wrong:   "retires library#L9", Right: "retires library#L5"},
 
+	// A: adoption of what blueprints do to domains (spec 6.21).
+	{ID: "A001", Severity: Info, Title: "Adopted and released",
+		Meaning: "An item of a for block was adopted by the domain's owner, and a release of the domain carries it; the message names its id there.",
+		Why:     "Later plans reference the domain's item; this blueprint's copy is history.",
+		Wrong:   "(a new plan copies N1)", Right: "guards library.loans#L8"},
+	{ID: "A002", Severity: Info, Title: "Adopted, not released yet",
+		Meaning: "The domain's owner adopted an item of a for block; no release of the domain carries it yet.",
+		Why:     "Plans pin released versions; the item is part of the domain once its next version is out.",
+		Wrong:   "(pinning a version without the item)", Right: "(repin when the next version is released)"},
+	{ID: "A003", Severity: Info, Title: "Declined",
+		Meaning: "The domain's owner declined an item of a for block, with the reason when one was given.",
+		Why:     "The plan holds the item for its own work only; the domain stays as it is.",
+		Wrong:   "(assuming the domain changed)", Right: "(keep the item local, or propose it again changed)"},
+	{ID: "A004", Severity: Info, Title: "Proposal open",
+		Meaning: "An item of a for block was proposed to its domain, and the owner has not decided yet.",
+		Why:     "Until it is decided the domain says what it said before.",
+		Wrong:   "(referencing the item as the domain's)", Right: "(wait for the decision, or ask the domain's owner)"},
+
 	// R: references to other documents.
 	{ID: "R001", Severity: Info, Title: "Domain version not here, can't check",
 		Meaning: "A domain version the blueprint rests on (its `kalka_parent:` pins, or its epic's) is not available, so the glossary, invariant and domain-tree rules that need it were not run.",

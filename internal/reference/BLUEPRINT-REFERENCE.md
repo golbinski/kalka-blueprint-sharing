@@ -293,7 +293,7 @@ term queue head: The member whose reservation is first in the queue
 - A word names one entry: the same term, form or alias in two entries is an error.
 - Matching ignores case and works on whole words; a term interrupted by markup does not match. Code, link targets and the frontmatter are never matched.
 
-**A plan's own words.** A blueprint may define its own words in a `glossary v2` block, and its own invariants in an `invariants v2` block. kalka links and checks the plan against them together with its domain path's; they only add, so redefining a word of the path is an error (`D010`). To change or add a domain word, write it in a `for <domain node>` block (`retires library#<term>` removes one).
+**A plan's own words.** A blueprint may define its own words in a `glossary v2` block, and its own invariants in an `invariants v2` block. kalka links and checks the plan against them together with its domain path's; they only add, so redefining a word of the path is an error (`D010`). To change or add a domain word, write it in a `for <domain node>` block (`retires library#<term>` removes one). Approving the blueprint proposes those items to the node's owner, who adopts or declines each; `A001`–`A004` say what became of each item. Once an item is adopted and released, reference the domain's id (`A001` names it) rather than copying it.
 
 **Invariants.** List them in an `invariants v2` block, as in a plan but without `affects`, `for` or `retires`. Ids are referenced from blueprints as `<domain>#<id>`; never reuse the id of a removed invariant for a different one. When the owner releases a version that removes an invariant or adds an alias, kalka lists the held blueprints that rely on it.
 
@@ -478,6 +478,15 @@ The exit code is 0 when there is nothing to fix, 1 for errors, 2 for warnings on
 | `D040` | error | **for names a node off the path.** A `for` block names a domain node that is neither on the blueprint's domain path nor a new child of a node on it. |
 | `D041` | error | **Changed item not found.** An invariant named by a domain item changes one the node does not have at the version on the path, or is in a block for another node. |
 | `D042` | error | **retires names nothing.** `retires` names a domain item that is not on the path: no such node, invariant or term at the pinned version. |
+
+#### Adoption (A)
+
+| Rule | Severity | What it means |
+|---|---|---|
+| `A001` | info | **Adopted and released.** An item of a for block was adopted by the domain's owner, and a release of the domain carries it; the message names its id there. |
+| `A002` | info | **Adopted, not released yet.** The domain's owner adopted an item of a for block; no release of the domain carries it yet. |
+| `A003` | info | **Declined.** The domain's owner declined an item of a for block, with the reason when one was given. |
+| `A004` | info | **Proposal open.** An item of a for block was proposed to its domain, and the owner has not decided yet. |
 
 #### References to other documents (R)
 

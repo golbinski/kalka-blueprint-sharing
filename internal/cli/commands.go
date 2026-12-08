@@ -74,6 +74,8 @@ var commands = []command{
 	{"seeds", ClassView, withNow(cmdSeeds)},
 	{"promote", ClassWorkflow, plain(cmdPromote)},
 	{"meta", ClassWorkflow, plain(cmdMeta)},
+	{"propose", ClassWorkflow, plain(cmdPropose)},
+	{"adopt", ClassWorkflow, plain(cmdAdopt)},
 	{"track", ClassWorkflow, plain(cmdTrack)},
 	{"approve", ClassWorkflow, plain(cmdApprove)},
 	{"context", ClassView, plain(cmdContext)},

@@ -187,3 +187,127 @@ func movedProblems(doc *bp.Document, ds Domains) []bp.Problem {
 	}
 	return out
 }
+
+// Logs is what the adoption lines need beyond Domains: the live document
+// of a domain, whose review log holds the proposals and decisions.
+type Logs interface {
+	DomainLog(team, domain string) *bp.Document
+}
+
+// adoptionProblems say, per item of the blueprint's for blocks, what the
+// domain did with it (spec 6.21): adopted and released (A001), adopted
+// (A002), declined (A003), or proposed and open (A004). They read the
+// domain's review log as the file says; an item never proposed, or whose
+// domain is not held, has no line.
+func adoptionProblems(doc *bp.Document, c DomainContext, ds Domains) []bp.Problem {
+	logs, ok := ds.(Logs)
+	id := strings.ToLower(doc.KalkaID())
+	if !ok || doc.IsDomain() || id == "" {
+		return nil
+	}
+	var out []bp.Problem
+	for _, f := range doc.ForNodes() {
+		node, _ := c.LookupNode(f.Ref)
+		if node == nil {
+			continue
+		}
+		team := node.Team()
+		if t, _, _ := bp.ParseNode(f.Ref); t != "" {
+			team = t
+		}
+		log := logs.DomainLog(team, node.DomainName())
+		if log == nil {
+			continue
+		}
+		states := log.FileProposals()
+		for _, it := range doc.ProposalItems(f.Ref, node) {
+			s, name := latestFor(states, id, it.Name, node.DomainName())
+			if s == nil {
+				continue
+			}
+			line := itemLine(doc, it)
+			add := func(rule, format string, a ...any) {
+				p := bp.NewProblem(rule, line, fmt.Sprintf(format, a...))
+				p.Node = it.Name
+				out = append(out, p)
+			}
+			switch {
+			case s.Decision == nil:
+				add("A004", "%s: proposed to %s on %s; the owner has not decided yet", it.Name, node.DomainName(), s.At[:10])
+			case !s.Decision.Item(name).Adopted:
+				if r := s.Decision.Item(name).Reason; r != "" {
+					add("A003", "%s: declined by %s: %s", it.Name, s.DecidedBy, r)
+				} else {
+					add("A003", "%s: declined by %s", it.Name, s.DecidedBy)
+				}
+			case s.Stamped == 0:
+				add("A002", "%s: adopted as %s, not released yet", it.Name, adoptedAs(node.DomainName(), it, s.Decision.Item(name).As))
+			default:
+				add("A001", "%s: adopted as %s in v%d; reference it instead", it.Name, adoptedAs(node.DomainName(), it, s.Decision.Item(name).As), s.Stamped)
+			}
+		}
+	}
+	return out
+}
+
+// latestFor is the latest proposal of the source holding the item, by its
+// name or, once adopted, by the name it was adopted as; superseded ones
+// do not count. It returns the name the proposal knows the item by.
+func latestFor(states []bp.ProposalState, source, name, node string) (*bp.ProposalState, string) {
+	var found *bp.ProposalState
+	cur := name
+	for i, s := range states {
+		if s.Proposal.Direct || s.Proposal.SourceID != source || s.Superseded != "" {
+			continue
+		}
+		for _, it := range s.Proposal.Items {
+			if it.Name == cur || it.Name == name {
+				found, cur = &states[i], it.Name
+				if s.Decision != nil && s.Decision.Item(it.Name).Adopted && it.Kind == bp.ItemInvariant && it.Case == bp.CaseNew {
+					// Proposed again later, it is a change of what it became.
+					cur = node + "#" + s.Decision.Item(it.Name).As
+				}
+				break
+			}
+		}
+	}
+	if found != nil {
+		for _, it := range found.Proposal.Items {
+			if it.Name == cur || it.Name == name {
+				return found, it.Name
+			}
+		}
+	}
+	return found, name
+}
+
+func adoptedAs(node string, it bp.ProposalItem, as string) string {
+	if it.Kind == bp.ItemTerm {
+		return node + "#" + termSlug(as)
+	}
+	return node + "#" + as
+}
+
+// itemLine is the line of a for block item in doc.
+func itemLine(doc *bp.Document, it bp.ProposalItem) int {
+	if it.Case == bp.CaseRetire {
+		for _, r := range doc.Retires() {
+			if r.Ref == it.Name {
+				return r.Line
+			}
+		}
+	}
+	if it.Kind == bp.ItemTerm {
+		for _, t := range doc.Glossary() {
+			if t.Term == it.Name {
+				return t.Line
+			}
+		}
+	}
+	for _, v := range doc.Invariants() {
+		if v.ID == it.Name {
+			return v.Line
+		}
+	}
+	return 0
+}

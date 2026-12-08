@@ -34,6 +34,8 @@ type Folder struct {
 	// the tombstones of domains with no live document say (R004).
 	live  map[string]bool
 	moved map[string]move
+	// logs are the live documents of the domains, for their review logs.
+	logs map[string]*bp.Document
 	// searched: a folder or document was read beyond the files checked,
 	// so a plan node missing here is missing, not merely not given.
 	searched bool
@@ -51,7 +53,7 @@ func (x found) snapshot() bool { return x.raw != nil }
 // Unreadable files are skipped.
 func NewFolder(paths ...string) *Folder {
 	f := &Folder{byKey: map[string]map[int64]found{}, byID: map[string]*bp.Document{}, children: map[string][]*bp.Document{}, seen: map[string]bool{}, snapDirs: map[string]string{},
-		live: map[string]bool{}, moved: map[string]move{}}
+		live: map[string]bool{}, moved: map[string]move{}, logs: map[string]*bp.Document{}}
 	for _, p := range paths {
 		st, err := os.Stat(p)
 		if err != nil {
@@ -122,6 +124,15 @@ func (f *Folder) tombstones(dir string) {
 		f.moved[stub.Team()+"/"+stub.DomainName()] = move{to, head + 1}
 		f.add(path)
 	}
+}
+
+// DomainLog implements Logs: the live document of team/domain, or of a
+// document naming no team.
+func (f *Folder) DomainLog(team, domain string) *bp.Document {
+	if d := f.logs[team+"/"+domain]; d != nil {
+		return d
+	}
+	return f.logs["/"+domain]
 }
 
 // Moved implements Moves: only for a domain with no live document here.
@@ -210,6 +221,9 @@ func (f *Folder) add(path string) {
 	k := doc.Team() + "/" + doc.DomainName()
 	if doc.MovedTo() == "" {
 		f.live[k] = true
+		if old, ok := f.logs[k]; !ok || doc.DomainVersion() > old.DomainVersion() {
+			f.logs[k] = doc
+		}
 	}
 	put := func(v int64, x found) {
 		if f.byKey[k] == nil {

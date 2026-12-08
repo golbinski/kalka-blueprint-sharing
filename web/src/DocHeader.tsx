@@ -17,6 +17,7 @@ import { TransferDialog } from './Transfer'
 import { archiveRole } from './Issue'
 import { ApprovalBadge, ApproveDialog, approveRole, approveVersion } from './approval'
 import { ownNodes } from './Goals'
+import { ProposeDialog, Proposals } from './Proposals'
 import { KeyEditsNote, PropertiesDialog, TrackDialog, canEditProperties, untracked } from './Properties'
 import { docHref, plural, warningOf } from './util'
 
@@ -26,6 +27,7 @@ export function DocHeader({ doc, reload, onSeed, onPublish }: { doc: Doc; reload
   const [panel, setPanel] = useState<Panel>('')
   const [transfer, setTransfer] = useState<'' | 'copy' | 'move'>('')
   const [releasing, setReleasing] = useState(false)
+  const [proposing, setProposing] = useState(false)
   const [props, setProps] = useState<'' | 'properties' | 'track'>('')
   const [approving, setApproving] = useState<'' | 'owner' | 'take-over'>('')
   const [note, setNote] = useState('')
@@ -72,6 +74,7 @@ export function DocHeader({ doc, reload, onSeed, onPublish }: { doc: Doc; reload
   }
   if (untracked(doc)) more.push({ label: 'Track…', sub: 'check it as a blueprint or domain draft', action: 'doc.track', onSelect: () => setProps('track') })
   else if (canEditProperties(doc)) more.push({ label: 'Properties…', sub: 'parents, issue, reference', action: 'doc.meta', onSelect: () => setProps('properties') })
+  if (dm?.can_propose) more.push({ label: 'Propose change…', sub: 'new or changed items for its owner to adopt', action: 'domain.propose', onSelect: () => setProposing(true) })
   if (st.primary === 'publish' && onPublish) more.push({ label: 'Publish to team…', sub: 'for your teammates to comment on', action: 'doc.publish', onSelect: onPublish })
   if (onSeed && !dm?.viewing && !errors) more.push({ label: 'Split off a seed…', sub: 'park an idea without changing the plan', onSelect: onSeed })
   if (live && (t!.can_act || t!.team_owner) && !t!.disputed && !doc.transfer?.moving_to) {
@@ -266,6 +269,17 @@ export function DocHeader({ doc, reload, onSeed, onPublish }: { doc: Doc; reload
         </div>
       )}
       {dm?.parent && !dm.viewing && <ParentLine dm={dm} />}
+      <Proposals doc={doc} reload={reload} />
+      {proposing && (
+        <ProposeDialog
+          doc={doc}
+          onClose={() => setProposing(false)}
+          onDone={() => {
+            setProposing(false)
+            reload()
+          }}
+        />
+      )}
       {doc.plan && !dm && (
         <div className="doc-head-line row center">
           <span className="grow">{planLine(doc)}</span>
