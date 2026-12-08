@@ -1262,6 +1262,8 @@ A test checks this list against the kinds the code declares, and that each is re
 
 `kalka check <files or folders…>` runs the rules of 6.17. A folder is searched for `*.md`, leaving out dot-directories; files are checked in path order. Released versions are read from the `.kalka/snapshots/` of the nearest team folder above each file (6.19).
 
+**Pure functions of the files.** `check`, `invariants`, `context` and `graph` read only files: the document, and the domain versions, plan nodes and domain logs the folder (or `--domain`) holds. They print the same on every member once replication has converged, whatever order changes arrived in, and the same for a copy of a document checked outside the folder with the folder named by `--domain`. Lines that depend on who looks (membership, what to ask whom, 19.8) are never in them; they belong to the app and `kalka team deps`.
+
 | Option | Meaning |
 |---|---|
 | `--json` | One object: `kalka` (the version), `files`, each with `file`, `diagnostics` and `traces` (each block's divergences, 6.10), and `summary` (counts per severity). A diagnostic has `line`, `column`, `end_line`, `end_column` (0 when unknown, then left out), `rule`, `severity`, `message`, and an optional `fix` with `text` and the `line`, `column`, `end_line`, `end_column` it replaces. Diagnostics are ordered by line, column and rule. |

@@ -26,6 +26,10 @@ Every domain document says `kalka_version: 1`, as a released copy kept in
 a repository does, so `kalka check --domain` can read it from the folder.
 Publishing one to its team makes version 1; the plans next to it refer to
 that (`kalka-core/sync@v1`, `packaging/release@v1`, `lending/loans@v1`).
+The one exception is `lending/loans-domain.md`, which shows an adoption:
+it is at version 2, with version 1 kept in `lending/.kalka/snapshots/` as a
+team folder keeps it, and its review log holds the releases, the proposal
+and the decision.
 
 ## kalka-core
 
@@ -70,8 +74,8 @@ kalka invariants --domain samples/blueprints/lending/loans-domain.md samples/blu
 
 | File | What it exercises |
 |---|---|
-| `lending/loans-domain.md` | A domain document with a glossary (terms, forms, aliases, contexts, `see`) and six invariants. |
-| `lending/online-renewals.md` | An opted-in plan on `lending/loans@v1`: a trace whose steps declare `guards`, an invariants block that `affects` two domain invariants, and two gaps on purpose: N2 is guarded by no step (`I030`), N3 has no `verified-by` (`I031`). One divergence: B1 is unrealized. |
+| `lending/loans-domain.md` | A domain document with a glossary (terms, forms, aliases, `see`) and seven invariants, at version 2. Its review log shows an adoption: release 1; the `proposal` that approving `online-renewals.md` wrote for its `for loans` block; Dana's `decision` adopting N1 as I7; release 2, which incorporates the decision and so stamps I7. Version 1 is kept as a snapshot, so the plans pinning `lending/loans@v1` read it. |
+| `lending/online-renewals.md` | An opted-in plan on `lending/loans@v1`, released and approved: a `for loans` block proposing N1 to the domain, which `kalka check --verbose` reports as adopted (`A001`: "N1: adopted as loans#I7 in v2; reference it instead"); a trace whose steps declare `guards`; an invariants block that `affects` two domain invariants; and two gaps on purpose: N2 is guarded by no step (`I030`), N3 has no `verified-by` (`I031`). One divergence: B1 is unrealized. |
 | `lending/overdue-reminders.md` | A clean opted-in plan: a three-lane trace (business, service, store) of a planned change with `change new` and `removed`, a `back` loop and the divergences merged, expanded and skipped; an invariants block with `affects`, and own invariants with `status changed`, `new` and `removed`; a critical section and operations. |
 | `lending/hold-notices.md` | A short plan that uses two aliases, "reservation" and "patron": a `G020` warning for each, with the term to write instead. |
 
