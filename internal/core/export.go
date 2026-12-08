@@ -261,8 +261,12 @@ func (d *Node) Archive(path string, archived bool) error {
 		// A team document: the change is released, as kalka's own.
 		if doc.KalkaID() != "" {
 			if _, ok := d.teamDirAt(f.Path); ok {
-				if _, err := d.release(f.Path, relOpts{mode: modeRelease, note: note, edit: change}); err != nil {
+				r, err := d.release(f.Path, relOpts{mode: modeRelease, note: note, edit: change})
+				if err != nil {
 					return err
+				}
+				if h, err := d.heldAt(r.Path); err == nil {
+					d.placeArchived(h, r.Path, !archived)
 				}
 				d.logf("%s %s", note, f.Path)
 				return nil
@@ -281,6 +285,40 @@ func (d *Node) Archive(path string, archived bool) error {
 		d.logf("%s %s", note, f.Path)
 		return nil
 	}
+}
+
+// archiveDir is the team's archive folder, the only one that is kalka's.
+func archiveDir(h *held) string { return filepath.Join(h.dir.Dir, "archive") }
+
+// placeArchived moves a team document on an archive or unarchive event
+// (was is the state before): into <team>/archive/ from wherever it lies,
+// and back to the team folder's root from there on unarchive. kalka never
+// enforces a place afterwards: the key is the only truth, and a file
+// moved by hand stays put. It returns the document's path.
+func (d *Node) placeArchived(h *held, path string, was bool) string {
+	f, err := d.Store.Load(path)
+	if err != nil || f.Doc.IsDomain() {
+		return path
+	}
+	_, now := f.Doc.Archived()
+	if now == was {
+		return path
+	}
+	in := filepath.Dir(path) == archiveDir(h)
+	dst := archiveDir(h)
+	switch {
+	case now && in, !now && !in:
+		return path
+	case !now:
+		dst = h.dir.Dir
+	}
+	np, err := d.Store.Move(f, dst, f.Doc)
+	if err != nil {
+		d.logf("moving %s to %s: %v", path, dst, err)
+		return path
+	}
+	d.bus.Publish(BusEvent{Type: "folder"})
+	return np
 }
 
 // TakeOverArchive is Archive by a team owner on someone else's document:

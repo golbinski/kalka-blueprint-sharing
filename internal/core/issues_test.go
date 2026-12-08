@@ -420,6 +420,12 @@ func TestArchive(t *testing.T) {
 	if err := courier.d.Archive(path, true); err != nil {
 		t.Fatal(err)
 	}
+	// kalka moves it into the team's archive folder.
+	courier.follow("redelivery.md", must(courier.teamFile(id)))
+	path = courier.path("redelivery.md")
+	if filepath.Base(filepath.Dir(path)) != "archive" {
+		t.Fatalf("not in archive/: %s", path)
+	}
 	doc := courier.doc("redelivery.md")
 	if _, ok := doc.Archived(); !ok || courier.head(id).Release.Version != 2 {
 		t.Fatalf("not archived and released: %s", doc.Bytes())
@@ -442,6 +448,9 @@ func TestArchive(t *testing.T) {
 	if _, ok := depot.teamDoc(id).Archived(); !ok {
 		t.Fatal("the archive did not replicate")
 	}
+	if df, _ := depot.teamFile(id); filepath.Base(filepath.Dir(df)) != "archive" {
+		t.Fatalf("the depot's copy is not in archive/: %s", df)
+	}
 	// A team owner takes it over to unarchive it.
 	df, _ := depot.teamFile(id)
 	if err := depot.d.TakeOverArchive(df, false); err != nil {
@@ -449,6 +458,15 @@ func TestArchive(t *testing.T) {
 	}
 	if _, ok := depot.teamDoc(id).Archived(); ok || !bp.SameEmail(depot.teamDoc(id).Owner(), depot.email) {
 		t.Fatalf("not unarchived by the team owner: %s", depot.teamDoc(id).Bytes())
+	}
+	// Unarchived, it returns to the team folder's root, here and on the courier.
+	h := depot.held(t, depot.d.teamDirs()[0].Team)
+	if df, _ := depot.teamFile(id); filepath.Dir(df) != h.dir.Dir {
+		t.Fatalf("not back at the root: %s", df)
+	}
+	depot.replicate(courier)
+	if cf, _ := courier.teamFile(id); filepath.Base(filepath.Dir(cf)) == "archive" {
+		t.Fatalf("the courier's copy stayed in archive/: %s", cf)
 	}
 	// A domain document is not archived.
 	depot.write("delivery.md", "---\nkalka_kind: domain\nkalka_domain: delivery\n---\n# Delivery\n")
@@ -462,4 +480,64 @@ func (n *node) teamDoc(id string) *bp.Document {
 	n.w.t.Helper()
 	_, d := n.teamFile(id)
 	return d
+}
+
+// The archive folder is kalka's only on the archive event: a document is
+// moved there from a user's subfolder; moved out by hand it stays put and
+// stays archived; a user's own specs/archive/ folder is ordinary.
+func TestArchiveFolder(t *testing.T) {
+	_, ns := teamOfN(t, "depot@parcels.example", "courier@parcels.example")
+	courier := ns[1]
+	courier.write("redelivery.md", issueDoc)
+	waitIndexed(t, courier, 1)
+	id := courier.share("redelivery.md")
+	h := courier.held(t, courier.d.teamDirs()[0].Team)
+	byHand := func(dir string) string {
+		t.Helper()
+		from := must(courier.teamFile(id))
+		to := filepath.Join(h.dir.Dir, dir, filepath.Base(from))
+		os.MkdirAll(filepath.Dir(to), 0o755)
+		if err := os.Rename(from, to); err != nil {
+			t.Fatal(err)
+		}
+		waitFor(t, "the store to see "+to, func() bool { p, _ := courier.teamFile(id); return p == to })
+		return to
+	}
+	listed := func(path string) (bool, bool) {
+		sc, _ := courier.d.ResolveScope("")
+		for _, in := range courier.d.BlueprintsIn(sc) {
+			if in.Path == path {
+				return true, in.Archived
+			}
+		}
+		return false, false
+	}
+	// In the user's specs/archive/ it is an ordinary document.
+	p := byHand(filepath.Join("specs", "archive"))
+	if ok, archived := listed(p); !ok || archived {
+		t.Fatalf("specs/archive/ is not ordinary: %v %v", ok, archived)
+	}
+	// Archived, it moves from there to the team's archive/.
+	if err := courier.d.Archive(p, true); err != nil {
+		t.Fatal(err)
+	}
+	if p = must(courier.teamFile(id)); filepath.Dir(p) != archiveDir(h) {
+		t.Fatalf("not moved to archive/: %s", p)
+	}
+	// Moved out by hand, it stays where it was put, archived.
+	p = byHand("specs")
+	sleep(300)
+	if now := must(courier.teamFile(id)); now != p {
+		t.Fatalf("kalka moved it back: %s", now)
+	}
+	if _, archived := listed(p); !archived {
+		t.Fatal("no longer archived outside archive/")
+	}
+	// Unarchived from there, it stays: only archive/ returns to the root.
+	if err := courier.d.Archive(p, false); err != nil {
+		t.Fatal(err)
+	}
+	if now := must(courier.teamFile(id)); now != p {
+		t.Fatalf("moved on unarchive from a user folder: %s", now)
+	}
 }
