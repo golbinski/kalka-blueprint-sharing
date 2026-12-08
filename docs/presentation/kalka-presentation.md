@@ -132,7 +132,7 @@ Each domain is a versioned document holding the ubiquitous language from DDD. Do
 - Review ends when the owner approves a version: draft, approved vN, changed since approved vN.
 - An epic's invariants hold in every plan below it.
 
-**Speaker notes:** Plans form a tree through one key, `kalka_parent`. There are no level names and any depth works; a single blueprint can hold goals, criteria and a trace together. Nothing about state is written by hand: kalka works out which goals nothing claims yet, and flags them. `kalka_breakdown` says whether the stories were split in kalka or adopted from an existing backlog.
+**Speaker notes:** Plans form a tree through one key, `kalka_parent`. There are no level names and any depth works; a single blueprint can hold goals, criteria and a trace together. Nothing about state is written by hand: kalka works out which goals nothing claims yet, and flags them.
 
 ## 10. Trace blocks: the same process at two levels, checked
 

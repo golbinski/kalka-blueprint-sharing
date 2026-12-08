@@ -54,6 +54,10 @@ func (d *Document) forDecls(p *langParser, items []langItem, block, code string)
 				d.retires = append(d.retires, Retire{Ref: it.Text, For: forNode, Line: it.Line, Block: block})
 				continue
 			}
+			if _, _, ok := ParseNode(it.Text); !ok {
+				p.fail("S009", "", it.Line, "for names a domain node, such as library.loans or platform/library.loans, not %q", it.Text)
+				continue
+			}
 			if forNode != "" || seenItem {
 				p.fail("S032", "", it.Line, "a block is for one domain node: write for once, as the block's first line, and start another block for another node")
 				continue

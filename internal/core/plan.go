@@ -81,7 +81,11 @@ func (s storeDocs) ByID(id string) *bp.Document {
 func (s storeDocs) Children(id string) []*bp.Document {
 	var out []*bp.Document
 	for _, in := range s.d.Store.List() {
-		if !strings.EqualFold(in.Parent, id) || in.Scope != s.scope || in.Duplicate || in.ParseError != "" {
+		// Children count in the scope, and in every held team when the
+		// scope is a team: a plan tree may span teams. A Personal draft
+		// never changes a team plan's states.
+		same := in.Scope == s.scope || (in.Scope != "" && s.scope != "")
+		if !strings.EqualFold(in.Parent, id) || !same || in.Duplicate || in.ParseError != "" {
 			continue
 		}
 		if f, err := s.d.Store.Load(in.Path); err == nil {

@@ -278,14 +278,15 @@ func (s storeDomains) Latest(team, domain string) int64 {
 func (s storeDomains) Children(team, domain string) []*bp.Document {
 	var out []*bp.Document
 	for _, in := range s.d.Store.List() {
-		if in.Domain == "" || in.Duplicate || (team != "" && in.Team != team) {
+		if in.Domain == "" || in.Duplicate {
 			continue
 		}
 		f, err := s.d.Store.Load(in.Path)
 		if err != nil {
 			continue
 		}
-		if up, ok := f.Doc.DomainParent(); ok && up.Domain == domain {
+		// Any team's: a subdomain may sit under another team's node.
+		if up, ok := f.Doc.DomainParent(); ok && up.Domain == domain && (team == "" || up.Team == team) {
 			out = append(out, f.Doc)
 		}
 	}

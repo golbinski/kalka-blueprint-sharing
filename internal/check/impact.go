@@ -66,7 +66,7 @@ func Matrix(doc *bp.Document, c DomainContext, docs Docs) []Row {
 	}
 	for _, a := range doc.DomainRefs() {
 		r := Row{Ref: a.Text, ID: a.Ref.ID, Domain: a.Ref.Domain, Line: a.Line}
-		if dom := c.ByName[a.Ref.Domain]; dom != nil {
+		if dom, _ := c.Lookup(a.Ref.Team, a.Ref.Domain); dom != nil {
 			if v := dom.Invariant(a.Ref.ID); v != nil {
 				r.Resolved = true
 				r.Statement, r.Why, r.VerifiedBy, r.Refines = v.Statement, v.Why, v.VerifiedBy, v.Refines

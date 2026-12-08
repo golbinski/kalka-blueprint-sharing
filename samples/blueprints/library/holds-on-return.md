@@ -8,7 +8,7 @@ kalka_parent: team-lending/library.reservations@v1
 
 # Holds and notification on return
 
-When a copy comes back, the first person in the queue should get it and be told. This epic is a plan node: its goals are realized by the leaves below it, and its invariants hold in every one of them. `kalka_breakdown: decomposed` says the split into leaves was made in kalka.
+When a copy comes back, the first person in the queue should get it and be told. This epic is a plan node: its goals are realized by the leaves below it, and its invariants hold in every one of them.
 
 ## Goals
 

@@ -359,8 +359,10 @@ func (x *ctx) notHere() {
 	}
 	if l.Domains.Complete() {
 		for _, a := range x.doc.DomainRefs() {
-			n := l.Domains.ByName[a.Ref.Domain]
+			n, amb := l.Domains.Lookup(a.Ref.Team, a.Ref.Domain)
 			switch {
+			case amb != nil:
+				x.gap("%s", ambiguous(a.Text, amb, a.Ref.ID))
 			case n == nil:
 				x.gap("%s: %s is not on the domain path", a.Text, a.Ref.Domain)
 			case n.Invariant(a.Ref.ID) == nil:

@@ -93,7 +93,7 @@ text      = any characters, not empty ;
 |---|---|---|
 | `<id>` | an item of the same document | `realizes B1`, `guards N1`, `covers AC1` |
 | `parent#<id>` | a goal or invariant of the parent plan node (`kalka_parent`) | `realizes parent#G1`, `affects parent#E1` |
-| `<domain>#<id>` | an invariant of a domain node on the document's domain path | `guards library.reservations#R1` |
+| `[<team>/]<domain>#<id>` | an invariant of a domain node on the document's domain path; the team is needed only when nodes of two teams share the name (D022) | `guards library.reservations#R1`, `guards platform/library#L1` |
 | `<domain>#<term>` | a term, qualified, in prose, where two named domain nodes define it differently (D020) | `library.fines#hold` |
 
 `parent` is reserved: no domain may be named so (F012). A domain name is a path of lower-case segments joined by dots, `library.reservations`; a subdomain's name starts with its parent's (D001).

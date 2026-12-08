@@ -18,12 +18,28 @@ const maxDepth = 32
 // DomainPath is the path from the root to one domain node, at the pinned
 // versions: Nodes[0] is the root, the last the node itself. Missing names
 // the first version on the way that is not available (Nodes then holds
-// the part below it); Cycle is set when the pins lead back.
+// the part below it); Cycle is set when the pins lead back. Refs are the
+// nodes' pins, team, name and version, beside Nodes: a path may cross
+// teams (a domain team's root, a product team's subdomain below it).
 type DomainPath struct {
 	Ref     bp.DomainRef
 	Nodes   []*bp.Document
+	Refs    []bp.DomainRef
 	Missing *bp.DomainRef
 	Cycle   bool
+}
+
+// key names a node across teams.
+func key(team, domain string) string { return team + "/" + domain }
+
+// crossTeam reports a path whose nodes are of more than one team.
+func (p DomainPath) crossTeam() bool {
+	for _, r := range p.Refs {
+		if r.Team != p.Ref.Team {
+			return true
+		}
+	}
+	return false
 }
 
 // Complete reports whether every version on the path is available.
@@ -38,11 +54,17 @@ func (p DomainPath) Names() []string {
 	return out
 }
 
-// String shows the path with its versions, root first.
+// String shows the path with its versions, root first; with each node's
+// team when the path crosses teams.
 func (p DomainPath) String() string {
 	var parts []string
-	for _, n := range p.Nodes {
-		parts = append(parts, fmt.Sprintf("%s@v%d", n.DomainName(), n.DomainVersion()))
+	cross := p.crossTeam()
+	for i, n := range p.Nodes {
+		s := fmt.Sprintf("%s@v%d", n.DomainName(), n.DomainVersion())
+		if cross {
+			s = p.Refs[i].Team + "/" + s
+		}
+		parts = append(parts, s)
 	}
 	return strings.Join(parts, " › ")
 }
@@ -54,18 +76,17 @@ func pathFrom(ref bp.DomainRef, node *bp.Document, ds Domains) DomainPath {
 	seen := map[string]bool{}
 	cur, curRef := node, ref
 	for cur != nil {
-		if seen[curRef.Domain] || len(p.Nodes) >= maxDepth {
+		if k := key(curRef.Team, curRef.Domain); seen[k] || len(p.Nodes) >= maxDepth {
 			p.Cycle = true
 			break
+		} else {
+			seen[k] = true
 		}
-		seen[curRef.Domain] = true
 		p.Nodes = append([]*bp.Document{cur}, p.Nodes...)
+		p.Refs = append([]bp.DomainRef{curRef}, p.Refs...)
 		up, ok := cur.DomainParent()
 		if !ok {
 			break
-		}
-		if up.Team != curRef.Team {
-			up.Team = curRef.Team // a domain tree is one team's
 		}
 		var next *bp.Document
 		if ds != nil {
@@ -104,14 +125,72 @@ func ownPath(doc *bp.Document, ds Domains) DomainPath {
 
 // DomainContext is what a document is read against: the paths of the
 // domain nodes it names (for a domain document, its own path), and every
-// node on them by name.
+// node on them by team and name. A node two paths hold at different
+// versions is read at the newer (D021 says so).
 type DomainContext struct {
-	Paths  []DomainPath
-	ByName map[string]*bp.Document
+	Paths []DomainPath
+	// Plan are the plan nodes above a blueprint, root first: their own
+	// words and invariants are on its knowledge path too.
+	Plan  []*bp.Document
+	nodes map[string]*bp.Document
+	names map[string][]string // domain name → the keys of the nodes so named
+}
+
+// Nodes is how many domain nodes the paths hold.
+func (c DomainContext) Nodes() int { return len(c.nodes) }
+
+// Lookup is the node a reference names: by team and name, or by name
+// alone when one node on the paths has it. Two nodes of one name in
+// different teams make a bare name ambiguous: Lookup returns nil and
+// their keys, so the reference can be written with its team (D022).
+func (c DomainContext) Lookup(team, domain string) (*bp.Document, []string) {
+	if team != "" {
+		return c.nodes[key(team, domain)], nil
+	}
+	switch ks := c.names[domain]; len(ks) {
+	case 0:
+		return nil, nil
+	case 1:
+		return c.nodes[ks[0]], nil
+	default:
+		return nil, ks
+	}
+}
+
+// keyOf is the key of the node Lookup finds, or "".
+func (c DomainContext) keyOf(team, domain string) string {
+	if team != "" {
+		return key(team, domain)
+	}
+	if ks := c.names[domain]; len(ks) == 1 {
+		return ks[0]
+	}
+	return ""
+}
+
+// ambiguous is D022's message: the reference written with each team.
+func ambiguous(what string, keys []string, id string) string {
+	var with []string
+	for _, k := range keys {
+		if id != "" {
+			k += "#" + id
+		}
+		with = append(with, k)
+	}
+	return fmt.Sprintf("%s: nodes of several teams on the domain paths are named so; write it with its team: %s", what, strings.Join(with, " or "))
+}
+
+// LookupNode is Lookup of a node as for and references write it.
+func (c DomainContext) LookupNode(s string) (*bp.Document, []string) {
+	team, domain, ok := bp.ParseNode(s)
+	if !ok {
+		return nil, nil
+	}
+	return c.Lookup(team, domain)
 }
 
 func domainContext(doc *bp.Document, ds Domains, docs Docs) DomainContext {
-	c := DomainContext{ByName: map[string]*bp.Document{}}
+	c := DomainContext{nodes: map[string]*bp.Document{}, names: map[string][]string{}}
 	if doc.IsDomain() {
 		if doc.DomainName() != "" {
 			c.Paths = []DomainPath{ownPath(doc, ds)}
@@ -120,11 +199,18 @@ func domainContext(doc *bp.Document, ds Domains, docs Docs) DomainContext {
 		for _, r := range scopeOf(doc, docs) {
 			c.Paths = append(c.Paths, ResolvePath(r, ds))
 		}
+		c.Plan = planAncestors(doc, docs)
 	}
 	for _, p := range c.Paths {
-		for _, n := range p.Nodes {
-			if _, ok := c.ByName[n.DomainName()]; !ok {
-				c.ByName[n.DomainName()] = n
+		for i, n := range p.Nodes {
+			k := key(p.Refs[i].Team, n.DomainName())
+			old, ok := c.nodes[k]
+			if !ok {
+				c.names[n.DomainName()] = append(c.names[n.DomainName()], k)
+				slices.Sort(c.names[n.DomainName()])
+			}
+			if !ok || n.DomainVersion() > old.DomainVersion() {
+				c.nodes[k] = n
 			}
 		}
 	}
@@ -150,6 +236,24 @@ func scopeOf(doc *bp.Document, docs Docs) []bp.DomainRef {
 			return nil
 		}
 	}
+}
+
+// planAncestors are the plan nodes above doc held here, root first; it
+// stops where one is not here or the parents lead back.
+func planAncestors(doc *bp.Document, docs Docs) []*bp.Document {
+	if docs == nil {
+		return nil
+	}
+	var out []*bp.Document
+	seen := map[string]bool{}
+	for d := doc; d.PlanParent() != "" && !seen[d.PlanParent()] && len(out) < 64; {
+		seen[d.PlanParent()] = true
+		if d = docs.ByID(d.PlanParent()); d == nil {
+			break
+		}
+		out = append([]*bp.Document{d}, out...)
+	}
+	return out
 }
 
 // Complete reports whether every path is complete.
@@ -323,13 +427,13 @@ func nodeProblems(doc *bp.Document, p DomainPath, ds Domains) []bp.Problem {
 	}
 	// The parent is newer than the pin (D030).
 	if up, ok := doc.DomainParent(); ok && ds != nil {
-		if l := ds.Latest(doc.Team(), up.Domain); l > up.Version {
+		if l := ds.Latest(up.Team, up.Domain); l > up.Version {
 			out = append(out, bp.NewProblem("D030", doc.Frontmatter().KeyLine(bp.KeyParent), fmt.Sprintf("v%d of %s is available; this node extends v%d, and moves when its owner chooses", l, up.Domain, up.Version)))
 		}
 		// Siblings that define a term the same way (D031).
 		if sib, ok := ds.(Siblings); ok {
-			for _, s := range sib.Children(doc.Team(), up.Domain) {
-				if s.DomainName() == name {
+			for _, s := range sib.Children(up.Team, up.Domain) {
+				if s.DomainName() == name && s.Team() == doc.Team() {
 					continue
 				}
 				for _, t := range doc.Glossary() {
@@ -361,10 +465,11 @@ func diamond(doc *bp.Document, c DomainContext) []bp.Problem {
 	for i := 0; i < len(c.Paths); i++ {
 		for j := i + 1; j < len(c.Paths); j++ {
 			a, b := c.Paths[i], c.Paths[j]
-			for _, x := range a.Nodes {
-				for _, y := range b.Nodes {
-					if x.DomainName() == y.DomainName() && x.DomainVersion() != y.DomainVersion() {
-						out = append(out, bp.NewProblem("D021", line, fmt.Sprintf("inconsistent ancestor versions of %s: %s, and %s", x.DomainName(), a.String(), b.String())))
+			for xi, x := range a.Nodes {
+				for yi, y := range b.Nodes {
+					if a.Refs[xi].Team == b.Refs[yi].Team && x.DomainName() == y.DomainName() && x.DomainVersion() != y.DomainVersion() {
+						hi := max(x.DomainVersion(), y.DomainVersion())
+						out = append(out, bp.NewProblem("D021", line, fmt.Sprintf("inconsistent ancestor versions of %s: %s, and %s; it is read at v%d", x.DomainName(), a.String(), b.String(), hi)))
 					}
 				}
 			}

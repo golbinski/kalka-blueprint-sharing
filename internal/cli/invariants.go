@@ -50,7 +50,7 @@ func cmdInvariants(args []string, stdout, stderr io.Writer) int {
 	folder := checkFolder(*domain, paths)
 	res := check.Document(doc, check.Options{Domains: folder.Tree(), Docs: folder})
 	out := invariantsOutput{File: paths[0], Invariants: check.Matrix(doc, res.Context, folder), Diagnostics: []bp.Problem{}}
-	if len(res.Context.ByName) > 0 {
+	if res.Context.Nodes() > 0 {
 		out.Domain = res.Glossary.Ref
 	}
 	errs, warns := 0, 0

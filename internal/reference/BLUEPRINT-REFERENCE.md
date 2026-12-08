@@ -254,7 +254,7 @@ Renaming the heading above a block detaches the comments on its steps, as it doe
 
 A domain document (`kalka_kind: domain`) holds a team's shared language and what must always hold. Blueprints rest on one released version of it, named in their `kalka_parent: <team>/<domain>@v<N>`, and kalka links their text against that version.
 
-**The domain tree.** Domains form a tree: the team's root domain, its subdomains, theirs and so on. A name is a path, `library.reservations`, and starts with its parent's name. A subdomain pins its parent's version:
+**The domain tree.** Domains form a tree: a root domain, its subdomains, theirs and so on. The tree may span teams: a product team's subdomain can pin a domain team's node, `kalka_parent: platform/library@v2`. Where nodes of two teams on your paths share a name, write references with the team, `platform/library#L1` (`D022`). A name is a path, `library.reservations`, and starts with its parent's name. A subdomain pins its parent's version:
 
 ```yaml
 kalka_kind: domain
@@ -469,8 +469,10 @@ The exit code is 0 when there is nothing to fix, 1 for errors, 2 for warnings on
 | `D010` | error | **Subdomain redefines a term.** A subdomain, or a blueprint's own glossary outside a `for` block, defines a term, form or alias that a domain on its path already defines. |
 | `D011` | error | **Narrowing without refines.** A subdomain's invariant speaks only of terms its ancestors define, and none of its own, without saying which it narrows with `refines`. |
 | `D012` | error | **refines names no ancestor term.** `refines` names a word that is not a term on the path from this domain to the root. |
+| `D013` | info | **Term repeated as is.** A blueprint's own glossary defines a term the same way the domain path or a plan node above already does. |
 | `D020` | error | **Word needs qualifying.** The document names several domain nodes, two of them define the same word differently, and the text uses it without saying which: `library.reservations#hold`. |
 | `D021` | warning | **Inconsistent ancestor versions.** Two domain nodes the document names pin different versions of a common ancestor; the message shows both paths. |
+| `D022` | error | **Domain name needs its team.** A reference, `for` or `retires` names a domain node by its name alone, and nodes of two teams on the domain paths have that name. |
 | `D030` | info | **Parent domain newer.** A domain node pins an older version of its parent than the newest held. |
 | `D031` | info | **Siblings share a term.** Two subdomains with the same parent define the same term the same way. |
 | `D040` | error | **for names a node off the path.** A `for` block names a domain node that is neither on the blueprint's domain path nor a new child of a node on it. |

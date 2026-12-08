@@ -22,8 +22,21 @@ const (
 const ParentRef = "parent"
 
 // invRefRe is a reference to an invariant, goal or criterion: an id,
-// parent#<id> or <domain>#<id>, the domain a dotted path.
-var invRefRe = regexp.MustCompile(`^(?:([a-z0-9][a-z0-9-]*(?:\.[a-z0-9][a-z0-9-]*)*)#)?([A-Za-z][A-Za-z0-9_-]{0,31})$`)
+// parent#<id> or [<team>/]<domain>#<id>, the domain a dotted path.
+var invRefRe = regexp.MustCompile(`^(?:(?:([a-z0-9][a-z0-9-]*)/)?([a-z0-9][a-z0-9-]*(?:\.[a-z0-9][a-z0-9-]*)*)#)?([A-Za-z][A-Za-z0-9_-]{0,31})$`)
+
+// nodeRe is a domain node: [<team>/]<domain>.
+var nodeRe = regexp.MustCompile(`^(?:([a-z0-9][a-z0-9-]*)/)?([a-z0-9][a-z0-9-]*(?:\.[a-z0-9][a-z0-9-]*)*)$`)
+
+// ParseNode parses a domain node as for names it: library.loans, or
+// platform/library.loans with its team.
+func ParseNode(s string) (team, domain string, ok bool) {
+	m := nodeRe.FindStringSubmatch(s)
+	if m == nil || m[2] == ParentRef {
+		return "", "", false
+	}
+	return m[1], m[2], true
+}
 
 // Invariant is one invariant of a document.
 type Invariant struct {
@@ -67,8 +80,10 @@ func (v *Invariant) Kind() string {
 }
 
 // InvRef is a parsed reference: Domain is "" for the document's own,
-// "parent" for the parent plan node's, or a domain name.
+// "parent" for the parent plan node's, or a domain name, with Team when
+// the reference names it (spec 6.12: a path may span teams).
 type InvRef struct {
+	Team   string
 	Domain string
 	ID     string
 }
@@ -80,7 +95,15 @@ func (r InvRef) String() string {
 	if r.Domain == "" {
 		return r.ID
 	}
-	return r.Domain + "#" + r.ID
+	return r.Node() + "#" + r.ID
+}
+
+// Node is the domain node the reference names, [<team>/]<domain>.
+func (r InvRef) Node() string {
+	if r.Team != "" {
+		return r.Team + "/" + r.Domain
+	}
+	return r.Domain
 }
 
 // ParseInvRef parses `I3`, `parent#E1` or `library.reservations#R1`.
@@ -89,7 +112,10 @@ func ParseInvRef(s string) (InvRef, bool) {
 	if m == nil {
 		return InvRef{}, false
 	}
-	return InvRef{Domain: m[1], ID: m[2]}, true
+	if m[1] != "" && m[2] == ParentRef {
+		return InvRef{}, false
+	}
+	return InvRef{Team: m[1], Domain: m[2], ID: m[3]}, true
 }
 
 // Affect is one domain invariant a blueprint declares it touches.
@@ -220,8 +246,8 @@ func (d *Document) invariantChecks() {
 		for _, n := range t.Nodes {
 			for _, g := range n.Guards {
 				r, _ := ParseInvRef(g)
-				if r.Domain != "" && r.Domain == own {
-					r.Domain = ""
+				if r.Domain != "" && r.Domain == own && (r.Team == "" || r.Team == d.Team()) {
+					r.Domain, r.Team = "", ""
 				}
 				guarded[r.String()] = true
 				if r.Domain == "" && d.Invariant(r.ID) == nil {
@@ -264,7 +290,7 @@ func (d *Document) invProblem(rule string, v Invariant, format string, a ...any)
 // trace guards, each once, with the line of its first use.
 func (d *Document) DomainRefs() []Affect {
 	return d.invRefs(func(r InvRef) bool {
-		return r.Domain != "" && !r.IsParent() && !(d.IsDomain() && r.Domain == d.DomainName())
+		return r.Domain != "" && !r.IsParent() && !(d.IsDomain() && r.Domain == d.DomainName() && (r.Team == "" || r.Team == d.Team()))
 	})
 }
 

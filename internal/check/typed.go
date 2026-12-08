@@ -34,7 +34,7 @@ type Glossary struct {
 // domain, its own blocks.
 func GlossaryOf(doc *bp.Document, c DomainContext) Glossary {
 	if !doc.IsDomain() && len(c.Paths) == 0 {
-		g := Glossary{State: GlossaryNone, Terms: doc.Glossary()}
+		g := Glossary{State: GlossaryNone, Terms: planTerms(doc, c, map[string]bool{})}
 		if len(g.Terms) > 0 {
 			g.State, g.Own = GlossaryHeld, true
 		}
@@ -79,13 +79,10 @@ func GlossaryOf(doc *bp.Document, c DomainContext) Glossary {
 			}
 		}
 	}
-	// The plan's own words are a leaf below the path (spec 6.16): linked
-	// together with it, never replacing a word the path defines.
-	for _, t := range doc.Glossary() {
-		if !words[bp.PhraseKey(t.Term)] {
-			g.Terms = append(g.Terms, t)
-		}
-	}
+	// The plan's own words, and those of the plan nodes above it, are a
+	// leaf below the path (spec 6.16): linked together with it, never
+	// replacing a word the path defines.
+	g.Terms = append(g.Terms, planTerms(doc, c, words)...)
 	return g.norm()
 }
 
@@ -167,33 +164,49 @@ func invariantProblems(doc *bp.Document, c DomainContext, ds Domains) []bp.Probl
 			}
 		}
 	}
-	// newer versions of the pinned nodes, by name
+	// newer versions of the pinned nodes, by team and name
 	newer := map[string]*bp.Document{}
-	team := map[string]string{}
 	if !doc.IsDomain() && ds != nil {
 		for _, p := range c.Paths {
 			if l := ds.Latest(p.Ref.Team, p.Ref.Domain); l > p.Ref.Version {
 				if v := ds.Version(p.Ref.Team, p.Ref.Domain, l); v != nil {
-					newer[p.Ref.Domain] = v
-					team[p.Ref.Domain] = p.Ref.Team
+					newer[key(p.Ref.Team, p.Ref.Domain)] = v
 				}
 			}
 		}
 	}
 	for _, a := range refs {
-		dom := c.ByName[a.Ref.Domain]
+		dom, amb := c.Lookup(a.Ref.Team, a.Ref.Domain)
+		k := c.keyOf(a.Ref.Team, a.Ref.Domain)
 		switch {
 		case len(c.Paths) == 0:
-			add("I020", a, "the document references no domain version; add kalka_domain: <team>/%s@v<N>", a.Ref.Domain)
+			add("I020", a, "the document rests on no domain version; add kalka_parent: <team>/%s@v<N>", a.Ref.Domain)
+		case amb != nil:
+			add("D022", a, "%s", ambiguous(a.Text, amb, a.Ref.ID))
 		case dom == nil && c.Complete():
-			add("I020", a, "%s is not on the path from the named domain to the root (%s); name an invariant of one of those domains", a.Ref.Domain, strings.Join(onPath, ", "))
+			add("I020", a, "%s is not on the path from the named domain to the root (%s); name an invariant of one of those domains", a.Ref.Node(), strings.Join(onPath, ", "))
 		case dom == nil:
 			// R001 or D002 says a version is not here.
 		case dom.Invariant(a.Ref.ID) == nil:
-			add("I020", a, "%s@v%d has no invariant %s", a.Ref.Domain, dom.DomainVersion(), a.Ref.ID)
-		case newer[a.Ref.Domain] != nil && newer[a.Ref.Domain].Invariant(a.Ref.ID) == nil:
-			n := newer[a.Ref.Domain]
-			add("I040", a, "v%d of %s/%s no longer has %s; the plan relies on something the domain no longer promises", n.DomainVersion(), team[a.Ref.Domain], a.Ref.Domain, a.Ref.ID)
+			add("I020", a, "%s@v%d has no invariant %s", a.Ref.Node(), dom.DomainVersion(), a.Ref.ID)
+		case newer[k] != nil && newer[k].Invariant(a.Ref.ID) == nil:
+			n := newer[k]
+			add("I040", a, "v%d of %s no longer has %s; the plan relies on something the domain no longer promises", n.DomainVersion(), k, a.Ref.ID)
+		}
+	}
+	return out
+}
+
+// planTerms are the words of the plan nodes above doc, root first, then
+// its own, each once and none that words already holds.
+func planTerms(doc *bp.Document, c DomainContext, words map[string]bool) []bp.Term {
+	var out []bp.Term
+	for _, d := range append(slices.Clone(c.Plan), doc) {
+		for _, t := range d.Glossary() {
+			if k := bp.PhraseKey(t.Term); !words[k] {
+				words[k] = true
+				out = append(out, t)
+			}
 		}
 	}
 	return out

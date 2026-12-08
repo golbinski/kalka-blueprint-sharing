@@ -255,19 +255,15 @@ func (f *Folder) domainChildren(team, domain string) []*bp.Document {
 		keys = append(keys, k)
 	}
 	sort.Strings(keys)
-	seen := map[string]bool{}
+	// Children may be of any team: a product team's subdomain under a
+	// domain team's node (spec 6.12).
 	for _, k := range keys {
 		t, name, _ := strings.Cut(k, "/")
-		if (t != "" && t != team) || seen[name] {
-			continue
-		}
-		v := f.Latest(team, name)
-		doc := f.Version(team, name, v)
+		doc := f.Version(t, name, f.Latest(t, name))
 		if doc == nil {
 			continue
 		}
-		if up, ok := doc.DomainParent(); ok && up.Domain == domain {
-			seen[name] = true
+		if up, ok := doc.DomainParent(); ok && up.Domain == domain && (team == "" || t == "" || up.Team == team) {
 			out = append(out, doc)
 		}
 	}
