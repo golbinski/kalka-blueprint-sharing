@@ -31,7 +31,7 @@ that (`kalka-core/sync@v1`, `packaging/release@v1`, `lending/loans@v1`).
 
 | File | What it exercises |
 |---|---|
-| `kalka-core-sync-domain.md` | A domain document (`kalka_kind: domain`, `kalka_domain: sync`): a glossary block (terms, forms, aliases, `context`, `see`) and an invariants block (`why`, `verified-by` linking to tests with `gh:`), plus the team log's operations. Pinned by `repo` and `base_sha`. |
+| `kalka-core-sync-domain.md` | A domain document (`kalka_kind: domain`, `kalka_domain: sync`): a glossary block (terms, forms, aliases, `see`) and an invariants block (`why`, `verified-by` linking to tests with `gh:`), plus the team log's operations. Pinned by `repo` and `base_sha`. |
 | `push-during-round.md` | A full blueprint opted into the reference (`kalka_reference: kalka-blueprint@v2`) on `kalka-core/sync@v1`: every section, so no hints; a Mermaid flowchart; `gh:` links in the text; a two-lane trace with `ref`, `why` and `guards` (a domain invariant, `sync#I5`, and the plan's own); an invariants block that `affects` a domain invariant; one divergence to review (C4, implementation-only); a critical section. |
 | `retry-first-release.md` | A short opted-in plan with `gh:` links and a trace of a planned change: `change removed`, `new` and `modified`, a labelled branch and a `back` loop (retry). Hints for no verification plan, no critical sections and no operations. |
 | `join-flow-trace.md` | Trace blocks over kalka's join flow, every code node linked to its lines: two and three lanes, a labelled branch, a node that loops back to itself, an author's `x-` keyword, and the divergence classes implementation-only, merged and expanded. A Mermaid sequence diagram. No domain, so a glossary of its own under `## Words`. |

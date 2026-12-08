@@ -1,6 +1,6 @@
 # The kalka language, version 2
 
-kalka reads meaning from two places in a Markdown document: the frontmatter, and typed blocks, the fenced code blocks whose info string names a kind kalka knows (`goals`, `invariants`, `glossary`, `trace`). Everything else is prose, which kalka renders and links but never interprets. This document defines the language every typed block is written in: its lexis, its grammar, the keyword table, references, ids and anchors, and one chapter per block. `specification.md` section 6 says what kalka does with the blocks; `trace.md` defines the trace block in full.
+This is the business language: what a plan or a domain *says*, in typed blocks, the fenced code blocks whose info string names a kind kalka knows (`goals`, `invariants`, `glossary`, `trace`). Everything else is prose, which kalka renders and links but never interprets. This document defines the language every typed block is written in: its lexis, its grammar, the keyword table, references, ids and anchors, one chapter per block, and the knowledge path a document reads its words from. What kalka records about a document (its `kalka_` keys, releases, approvals, proposals) is the administrative layer, in [documents.md](documents.md); `trace.md` defines the trace block in full.
 
 kalka reads only v2; a block of any other version is shown as code (S012).
 
@@ -120,7 +120,7 @@ criterion AC1: The queue head is notified exactly once
   then the second member gets nothing
 ```
 
-A goal realizes only goals of the parent (P004); a criterion realizes a goal of the parent or of its own document. A criterion without `then` is P003. States are computed, never written: a goal is unclaimed or claimed; a criterion has no state. A team document's approval state (draft, approved vN, changed since approved vN) comes from its review log.
+A goal realizes only goals of the parent (P004); a criterion realizes a goal of the parent or of its own document. A criterion without `then` is P003. States are computed, never written: a goal is unclaimed or claimed; a criterion has no state.
 
 ### 7.2 invariants
 
@@ -157,7 +157,9 @@ term renewal: Another loan period for a copy already lent
 retires library#overdue-slip
 ```
 
-A term is named by its slug in `retires`: lower case, spaces as dashes. Approving the blueprint proposes each block's items to its node; the node's owner adopts or declines each one, and the next domain release carries what was adopted (specification 6.21). The checker then says per item what became of it: adopted and released with its id there (A001), adopted (A002), declined with the reason (A003), or still open (A004). A `for` naming a new child of a node on the path is a request to found that subdomain, answered by the owners of the team it would live in (bare: the blueprint's own team; `platform/library.renewals`: platform).
+A term is named by its slug in `retires`: lower case, spaces as dashes. A `for` may also name a new child of a node on the path, `for library.renewals`: the items are then the first content of a subdomain to found. Bare, the new node is in the blueprint's own team; `platform/library.renewals` puts it in platform.
+
+What the domain makes of the items is the domain owner's decision, recorded outside the language ([documents.md](documents.md), section 3). The checker says per item what became of it: adopted and released with its id there (A001), adopted (A002), declined with the reason (A003), or still open (A004). Once an item is adopted and released, later plans reference the domain's id instead of repeating it.
 
 ### 7.4 glossary
 
@@ -215,5 +217,18 @@ step C2: Send the hold email
 | S022 | error | A value that is not one of the allowed words. |
 | S030 | error | An id that does not match the id grammar. |
 | S031 | error | A block with no items. |
+
+## 9. Knowledge paths
+
+A document reads its words and invariants from its *knowledge path*: every domain node it rests on, up to the roots, then the plan nodes above it.
+
+- **The domain path.** A top-level blueprint rests on the domain nodes its `kalka_parent` pins; a story rests on its epic's. A node's parent is the version it pins, so a path is the chain from the pinned node to the root, each at the version pinned. Nodes are named `<team>/<domain>`: a tree may span teams.
+- **Inheritance.** A document may use every term and name every invariant of every node on its paths. A subdomain only adds: redefining an inherited word is D010, and narrowing one is an invariant with `refines <term>` (D011, D012).
+- **Plan nodes.** An epic's own terms and invariants are on its stories' path. A story redefining one is D010; repeating it unchanged is D013.
+- **The plan's own words.** Terms and invariants in blocks without `for` are the plan's: an implicit subdomain below its path that holds only for its work. They add; they never replace a word of the path (D010).
+- **Names.** A bare domain name resolves through the paths. Where nodes of two teams on them share a name, the reference needs its team, `platform/library#L1` (D022). A node off the paths is I020.
+- **Several nodes.** Where two pinned nodes define a word differently, a use of it is qualified, `library.fines#hold` (D020). A node two paths pin at different versions is read at the newer (D021).
+
+## 10. Rules
 
 A line with a lexical error is reported and skipped; a trace block with one is shown as code. Each block's own rules (G, I, P, T) and the rules across documents (D, R) are listed in [`rules.md`](rules.md).

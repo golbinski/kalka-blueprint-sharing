@@ -127,6 +127,17 @@ kalka waiting
 
 ## Documentation
 
+kalka works in four layers, each with one home:
+
+| Layer | What it is | Home |
+|---|---|---|
+| 1. Rendezvous protocol | How installations find each other, prove their keys, and what the server can and cannot learn | [docs/protocol-rendezvous.md](docs/protocol-rendezvous.md) |
+| 2. Peer-to-peer protocol | What members exchange: the team log, sessions, inventories, the release chain, what a receiver refuses | [docs/peer-protocol.md](docs/peer-protocol.md), [docs/teamlog.md](docs/teamlog.md), [docs/peerjs.md](docs/peerjs.md) |
+| 3. Documents | The `kalka_` keys, kinds, the one parent relation, the lifecycle, the review log's entries, the files on disk | [docs/documents.md](docs/documents.md) |
+| 4. Business language | Terms, invariants, goals, criteria, traces, `for` blocks, knowledge paths, and the rules | [docs/language.md](docs/language.md), [docs/trace.md](docs/trace.md), [docs/rules.md](docs/rules.md) |
+
+The specification holds the principles, the architecture, the app, the CLI and the threat model, and points to these homes.
+
 | Document | What it covers |
 |---|---|
 | [specification.md](specification.md) | What kalka does and why: file format, ownership, trust, transport, teams, replication, UI, CLI, API, threat model, packaging |
@@ -134,6 +145,9 @@ kalka waiting
 | [SECURITY.md](SECURITY.md) | Reporting a vulnerability; what a release proves and how to check a download |
 | [docs/headless.md](docs/headless.md) | Running without the desktop app, for servers and agents |
 | [docs/rendezvous.md](docs/rendezvous.md) | Hosting `kalka-rendezvous`, with TURN and TLS |
+| [docs/protocol-rendezvous.md](docs/protocol-rendezvous.md) | The rendezvous protocol: peer IDs, the handshake, invite tokens, the trust boundary |
+| [docs/peer-protocol.md](docs/peer-protocol.md) | The peer-to-peer protocol: sessions, inventories, merging, refusals |
+| [docs/documents.md](docs/documents.md) | Documents: keys, kinds, lifecycle, review log entries, files on disk |
 | [docs/language.md](docs/language.md) | The kalka language v2: the syntax of goals, invariants, glossary and trace blocks |
 | [docs/jira.md](docs/jira.md) | Linking blueprints to Jira issues, and exporting released versions |
 | [docs/trace.md](docs/trace.md) | Trace blocks in full: semantics, validation, divergences |

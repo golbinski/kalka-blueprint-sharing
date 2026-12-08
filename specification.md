@@ -36,7 +36,7 @@ kalka does **not** track implementation progress. Progress lives where it alread
 
 ### Non-goals
 
-- Authoring or editing blueprints. Users and agents write them with their own tools. `kalka` writes only the frontmatter keys listed in 6.2 and the entries it records; the one document it assembles is a seed, from text the user typed (6.11).
+- Authoring or editing blueprints. Users and agents write them with their own tools. `kalka` writes only the frontmatter keys listed in 6.2 and the entries it records, with two narrow exceptions: it assembles a seed from text the user typed (6.11), and on the domain owner's decision it writes adopted items into the domain's typed blocks, or a founded subdomain's first blocks, as unreleased edits the owner reviews (6.21). Prose is never kalka's.
 - Sharing with someone outside every team you belong to. Create a team, even of two.
 - Asynchronous delivery through a server. Team documents travel through whichever members are online (20), never through a server.
 - Version history, branching, or any general VCS-like state. Three fixed structures are the exceptions: the team log (19.1), the released versions of team documents (6.19) and tombstones (20.6).
@@ -46,16 +46,27 @@ kalka does **not** track implementation progress. Progress lives where it alread
 - Tracking implementation progress: no delivered or done states, no progress entries, no statuses an agent writes. A tracker's status is shown as the reader's plugin reports it, and never interpreted (10.5).
 - Real-time co-editing or live cursors.
 
+### The four layers
+
+kalka works in four layers. Each has one home that describes it in full; this specification keeps the principles, the architecture, the app, the CLI and the threat model, and summarizes the layers where they meet those.
+
+| Layer | Home | Here |
+|---|---|---|
+| 1. Rendezvous protocol: finding peers, peer IDs, the handshake, invite tokens, the trust boundary | [docs/protocol-rendezvous.md](docs/protocol-rendezvous.md); hosting: [docs/rendezvous.md](docs/rendezvous.md) | 8, 9 |
+| 2. Peer-to-peer protocol: the team log, sessions, inventories, the release chain and anchors, merging, refusals | [docs/peer-protocol.md](docs/peer-protocol.md), [docs/teamlog.md](docs/teamlog.md), [docs/peerjs.md](docs/peerjs.md) | 19, 20 |
+| 3. Documents: the `kalka_` keys, kinds, the one parent relation, the lifecycle, review log entries, the files on disk | [docs/documents.md](docs/documents.md) | 6, 7, 14 |
+| 4. Business language: terms, invariants, goals, criteria, traces, `for` blocks, knowledge paths, rules | [docs/language.md](docs/language.md), [docs/trace.md](docs/trace.md), [docs/rules.md](docs/rules.md) | 6.10, 6.12, 6.15–6.18, 6.21 |
+
 ---
 
 ## 2. Design principles
 
-1. **The file is the state.** Everything needed to continue a review is in the `.md` file. `kalka` keeps no per-blueprint database, sidecar or history. Local application state is limited to configuration, the identity key, two small team files in the config directory (open invites and pending joins) and the daemon's settings (5). In the folder, teams add their logs, pending transfers, tombstones and released versions (6.19, 14).
-2. **Grow-only log.** The plan body is changed only by the owner. Everyone else adds entries to a review log. Entries are never edited or removed by `kalka`, with one exception: a tombstone keeps only its release entries (20.6).
+1. **The file is the state.** Everything needed to continue a review is in the `.md` file. `kalka` keeps no per-blueprint database, sidecar or history. Local application state is limited to configuration, the identity key, two small team files in the config directory (open invites and pending joins) and the daemon's settings (5). In the folder, teams add their logs, pending transfers, tombstones, released versions and an archive folder (6.19, 10.5, 14).
+2. **Grow-only log.** The plan body is changed only by the owner. Everyone else adds entries to a review log. Entries are never edited or removed by `kalka`, with one exception: a tombstone keeps only its release entries (20.6). What the review decides that changes a document is still an entry: an approval (6.18), a proposal and the domain owner's decision on it (6.21).
 3. **The server is not trusted.** The rendezvous server only introduces peers. Peer identity is verified end to end, against the keys team logs bind (8).
 4. **Core is concept-free.** The core handles files, teams and entries. Anything domain-specific lives in a plugin. The core knows nothing about the workflow that produced a blueprint: no assumed sections, no pipeline steps, no meaning attached to frontmatter beyond the keys listed in 6.2. The blueprint reference (6.13) is guidance a document opts into, never a requirement.
 5. **Windows is a first-class platform.** Primary users work on Windows with PowerShell. Paths, line endings, file locking and `.exe` lookup must work there first.
-6. **Content never blocks.** No user action is refused because of what a document says. Content problems are shown as warnings or hints. Checks of signatures and roles are not content validation: an operation, release or entry that fails them is not applied, and the UI says why.
+6. **Content never blocks.** No user action is refused because of what a document says. Content problems are shown as warnings or hints. Some actions are refused for what kalka itself records, never for content: an operation, release or entry that fails a signature or role check is not applied, a release over a hand-edited `kalka_` key is refused (`kalka-key-edited`, 6.20), and a domain with open proposals does not move (6.21). The UI says why in each case.
 7. **Brainless.** The user configures email, rendezvous and folder. Keys, peer IDs, team state and caches are created and managed by `kalka`. A plugin that needs credentials is not one of the three settings: it is set up in Settings, *Plugins*, or with `kalka plugin set`, and kalka only passes on what the person enters (10.6).
 8. **The app and the CLI are equal.** Every workflow has a control in the app and a command with `--json` and stable error kinds (12). Agents and scripts drive kalka through the CLI.
 9. **What a plugin knows stays with the reader.** Whatever a plugin tells (a resolved reference, an issue's title, status or parents) is fetched and cached on the reader's own machine, with their own credentials. It is never written into a blueprint and never sent to a peer. The core enables a feature only for the capabilities a plugin declares and never branches on a plugin's name or scheme. Trackers are one-way: kalka reads their metadata and exports final versions to them, and nothing from a tracker comes back into a file. Only an explicit user action puts tracker information into the shared file: the `kalka_issue` key the author writes, and the `exported` entry an export appends (10.5). A plugin's settings and credentials are the plugin's: kalka shows the form a plugin describes and hands over what the person enters, and stores none of it (10.6).
@@ -89,8 +100,13 @@ kalka does **not** track implementation progress. Progress lives where it alread
 | Transfer | A copy or move of a document into another team, accepted there by a team owner (20.7). |
 | Attested entry | An entry brought in by a transfer: vouched for by the person who started it and the owner who accepted it, not verified against the destination's log (20.7). |
 | Waiting item | Something only the local user can move forward, counted per team (11.3). |
-| Seed | A document with `kalka_kind: seed`: an idea split off from a growing team document (6.11). |
-| Domain document | A team document with `kalka_kind: domain` holding a team's shared language (6.12). |
+| Seed | A team document with `kalka_kind: seed`: an idea split off from a growing team document, until it is promoted to a blueprint (6.11). |
+| Domain document | A team document with `kalka_kind: domain`: one node of a domain tree, holding shared words and invariants (6.12). |
+| Domain team | A team whose documents are mostly domain nodes other teams' plans rest on; a role a team takes by being depended on (19.8), not a setting. |
+| Implicit subdomain | A blueprint's own terms and invariants, in blocks without `for`: they hold for its work only, below its domain path (6.12). |
+| Proposal | An entry in a domain document's log, written on approval or by `kalka propose`, holding items for the domain owner to adopt (6.21). |
+| Decision | The domain owner's one answer to a proposal, per item adopted or declined; the next release stamps it (6.21). |
+| Adoption | Taking a proposed item into a domain: a decision, then a release (6.21). |
 | Rendezvous | The signaling server (PeerJS protocol) that lets two peers find each other. |
 | Key ID | The peer ID a daemon registers at the rendezvous, derived from its public key (9.2). |
 | Rev | Short hash of the normalized body. Tells which body an entry was written against. |
@@ -173,6 +189,8 @@ None of these files is ever asked for or edited by the user.
 ---
 
 ## 6. Blueprint file format
+
+The administrative layer (keys, kinds, lifecycle, entries, files) is described as one piece in [docs/documents.md](docs/documents.md); the business language of the typed blocks in [docs/language.md](docs/language.md).
 
 ### 6.1 Structure
 
@@ -409,12 +427,12 @@ A *domain document* holds a team's shared language for one domain: glossary, bou
 `kalka` interprets only its typed blocks: `glossary v2` (6.16) and `invariants v2` (6.15). Its prose, however it is organised, is for people (6.14). The review view of a domain document lists its invariants with the held blueprints that reference each one.
 
 - File name: `<team>-<domain>-domain.md`, created by its author. `kalka` finds domain documents by frontmatter, never by file name.
-- Frontmatter: `kalka_kind: domain`, `team`, `domain`, `owner`, `version`. It is always a team document (20.1).
+- Frontmatter: `kalka_kind: domain`, `kalka_domain`, `kalka_team`, `kalka_owner`, `kalka_version`, and for a subdomain `kalka_parent`. Published, it is a team document (20.1); a draft may wait in Personal (6.20).
 - It is an ordinary document. Its owner releases versions, hands it off, and can have it reassigned by a team owner, exactly as for any document (7). There is no separate domain role.
 - **One document per domain name in a team.** Publishing a domain document, or accepting one by transfer, when the team already holds one with the same `kalka_domain:` is refused (`domain-exists`). Two published concurrently are both kept and both flagged "two documents claim this domain"; a reference to that name is shown as ambiguous until a team owner deletes one.
-- Members propose changes as signed comments, exactly as in blueprint review.
+- Members comment as on any document. Changes to its items arrive as proposals: from an approved blueprint's `for` blocks, or directly (6.21).
 
-**Releasing.** The owner edits the body with their own tools and then releases: *Release* in the UI or `kalka release`. `kalka` increments `version`, appends a signed `release` entry whose body lists the incorporated comment ids and a summary, and replicates it. Before releasing, the owner sees, as information, the held blueprints that reference an invariant the new version no longer has (`I040`) and those that use a word the new version makes an alias (`G030`). Edits that are not released do not travel. Comments are never removed; the UI folds those a release incorporated under "incorporated in v<N>".
+**Releasing.** The owner edits the body with their own tools and then releases: *Release* in the UI or `kalka release`. `kalka` increments `kalka_version`, appends a signed `release` entry whose body lists the incorporated comment ids, every decision not yet stamped (6.21), and a summary, and replicates it. Before releasing, the owner sees, as information, the held blueprints that reference an invariant the new version no longer has (`I040`) and those that use a word the new version makes an alias (`G030`). Edits that are not released do not travel. Comments are never removed; the UI folds those a release incorporated under "incorporated in v<N>".
 
 **Snapshots.** Every released version is kept, as for any team document (6.19), so pinned references keep resolving. The review view shows a kept version read only, and comments always go to the live document. A transfer does not carry snapshots: the old versions stay with the source team, and pins to them keep resolving there from the source's tombstone, which keeps the release chain. A moved domain continues its numbering: moved at v3, its first release in the destination is v4; a copy restarts at 1 (20.7). A pin to a domain that moved is `R004` (information), whose fix repins to the new team's first version; kalka never rewrites a pin. A domain is moved or copied only into a team that holds no document of that name (`domain-exists`, refused at the start), and moved only when every proposal on it is resolved (`open-proposals`, 6.21).
 
@@ -763,6 +781,8 @@ Any failure closes the connection. This makes a malicious or compromised rendezv
 ---
 
 ## 9. Rendezvous and transport
+
+The rendezvous protocol as one piece, with what the server can learn: [docs/protocol-rendezvous.md](docs/protocol-rendezvous.md).
 
 ### 9.1 Signaling protocol
 
@@ -1320,6 +1340,7 @@ One local API, used by the web UI (in the desktop window or a browser tab), the 
     .kalka/snapshots/            released versions, by kalka_id (6.19)
     .kalka/tombstones/           tombstone stubs (20.6)
     .kalka/trash/                last copies and displaced edits (7.5, 20.6)
+    archive/                     archived documents (10.5)
   library-desk/
 ```
 
@@ -1328,6 +1349,7 @@ One local API, used by the web UI (in the desktop window or a browser tab), the 
 - **Mismatches are shown, never replicated:** a file in a team folder without that `kalka_team:` or without a release is "not shared"; a file in Personal with `kalka_team:` shows "has `kalka_team:` but lies in Personal".
 - `personal` is a reserved team name. A member holds at most one team of a name (19.2), so a team's folder is `<folder>/<name>`, with no suffix.
 - Within its team folder a user may move a file into subfolders; documents are found by `kalka_id` within their scope, never by path. A copy or a move gets a new id (20.7), and links to the old id show "not held".
+- The full layout, with the formats of each file, is in [docs/documents.md](docs/documents.md).
 - Everything technical lies under `<team>/.kalka/` (`tombstones/`, `incoming/`, `snapshots/`, `trash/`), which kalka gives the hidden attribute on Windows, where a dot-folder is not hidden in Explorer.
 - Watch `folder` recursively for `*.md`; ignore dotfiles and dot-directories (so `.kalka/`, and the snapshots in it, are never indexed). Debounce events (≈300 ms); editors save by rename.
 - Writes are atomic: temp file in the same directory, then rename; on Windows retry briefly on sharing violations (editors and antivirus hold files open).
@@ -1528,7 +1550,7 @@ Every operation is a team owner's; members sign entries and releases in document
 
 ### 19.2 Team identity
 
-A team's identity is the hash of its `create-team` operation. Its name is a label: `[a-z0-9][a-z0-9-]*`, used in file names and in `kalka_domain:` references. Two different teams with the same name can exist, but a member holds at most one of them: creating or joining a second team of a name you already hold is refused (`team-name-taken`), a join from the invite token before anything is tried. So `<team>/<domain>@vN` names one team for each member. Two unrelated hierarchies sharing a team name, bridged by one person, can still resolve a pin to the wrong team for that person; enforcing more would leak membership across teams and can't be coordinated offline. A member's identity within a team is the pair of email and key bound by `add-member`.
+A team's identity is the hash of its `create-team` operation. Its name is a label: `[a-z0-9][a-z0-9-]*`, used in file names and in domain pins, `kalka_parent: <team>/<domain>@v<N>`. Two different teams with the same name can exist, but a member holds at most one of them: creating or joining a second team of a name you already hold is refused (`team-name-taken`), a join from the invite token before anything is tried. So `<team>/<domain>@vN` names one team for each member. Two unrelated hierarchies sharing a team name, bridged by one person, can still resolve a pin to the wrong team for that person; enforcing more would leak membership across teams and can't be coordinated offline. A member's identity within a team is the pair of email and key bound by `add-member`.
 
 ### 19.3 Roles
 
@@ -1602,6 +1624,8 @@ Team T **depends on** team F when a document of T pins a node of F anywhere alon
 ---
 
 ## 20. Team replication
+
+The peer-to-peer protocol as one piece: [docs/peer-protocol.md](docs/peer-protocol.md).
 
 ### 20.1 Scope and publishing
 
@@ -1742,7 +1766,7 @@ Anything else is refused and listed in the Team view with the reason.
 
 **Identity.** Copy and move both get a new `kalka_id`. A tombstone is final for its id on every peer of its team, so with the id kept a document could never move back; and a member of both teams would hold two live files with one id. Links to the old id (a `kalka_parent:`, a `budded:` link) show "not held"; nothing tries to keep them alive. A moved document's stub keeps `kalka_moved_to`, so kalka can say where it went.
 
-**Domain documents and seeds.** `kalka_version:` restarts with release 1 in the destination; snapshots are not carried. An accept is refused (`domain-exists`) when the destination holds a document for that domain. A domain with an open proposal, or adopted items not released yet, is not moved (`open-proposals`, 6.21). A plan node's children keep their `kalka_parent`, which then shows "not held" until the author repoints it.
+**Domain documents and seeds.** `kalka_version:` restarts with release 1 after a copy and continues after a move (N+1); snapshots are not carried. An accept is refused (`domain-exists`) when the destination holds a document for that domain. A domain with an open proposal, or adopted items not released yet, is not moved (`open-proposals`, 6.21). A plan node's children keep their `kalka_parent`, which then shows "not held" until the author repoints it.
 
 ---
 

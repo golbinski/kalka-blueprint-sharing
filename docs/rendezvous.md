@@ -1,6 +1,6 @@
 # Hosting `kalka-rendezvous`
 
-`kalka-rendezvous` is the rendezvous server a team runs on its own host (spec §9.6). It introduces kalka installations to each other and, when direct connections fail, relays their traffic. Documents travel end to end encrypted between members, and each member checks the other's key against the team log, so the server never sees blueprint content and cannot impersonate anyone. It keeps no state on disk and has no user database, configuration directory or identity. Put SSO or network policy in front of it if you need access control.
+`kalka-rendezvous` is the rendezvous server a team runs on its own host (spec §9.6). This is the hosting guide; what the server does in the protocol, and what it can learn, is in [protocol-rendezvous.md](protocol-rendezvous.md). It introduces kalka installations to each other and, when direct connections fail, relays their traffic. Documents travel end to end encrypted between members, and each member checks the other's key against the team log, so the server never sees blueprint content and cannot impersonate anyone. It keeps no state on disk and has no user database, configuration directory or identity. Put SSO or network policy in front of it if you need access control.
 
 It is a binary of its own, apart from the `kalka` client: download `kalka-rendezvous_<v>_<os>_<arch>.tar.gz` (`.zip` on Windows) from the release. The archive holds the one static binary and a README. `kalka-rendezvous version` prints its version; `-h` lists every flag.
 
