@@ -261,6 +261,19 @@ func (d *Daemon) mountTeams(mux *http.ServeMux) {
 		}
 		writeJSON(w, http.StatusOK, res)
 	})
+	mux.HandleFunc("POST /api/found", func(w http.ResponseWriter, r *http.Request) {
+		var q core.FoundRequest
+		if err := readBody(r, &q); err != nil {
+			fail(w, http.StatusBadRequest, err)
+			return
+		}
+		res, err := d.Found(q)
+		if err != nil {
+			fail(w, http.StatusBadRequest, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, res)
+	})
 	mux.HandleFunc("POST /api/track", func(w http.ResponseWriter, r *http.Request) {
 		var q struct {
 			Path    string   `json:"path"`
@@ -588,6 +601,12 @@ func (c *Client) ProposeBlueprint(ctx context.Context, path string) ([]core.Prop
 func (c *Client) Adopt(ctx context.Context, domain string, req core.AdoptRequest, from string) (core.AdoptResult, error) {
 	var v core.AdoptResult
 	return v, c.do(ctx, http.MethodPost, "/api/adopt", map[string]any{"domain": domain, "proposal": req.Proposal, "adopt": req.Adopt, "decline": req.Decline, "all": req.All, "from": from}, &v)
+}
+
+// Found answers a request to found a subdomain (spec 6.21).
+func (c *Client) Found(ctx context.Context, req core.FoundRequest) (core.FoundResult, error) {
+	var v core.FoundResult
+	return v, c.do(ctx, http.MethodPost, "/api/found", req, &v)
 }
 
 // Track gives a Personal note its kind and parents.

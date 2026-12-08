@@ -34,8 +34,10 @@ type ProposeLine struct {
 	Items    int    `json:"items,omitempty"`
 	Re       string `json:"re,omitempty"`
 	// Skipped says why nothing was proposed: not in the team, not held,
-	// nothing new since the last proposal, a new node (founding).
+	// nothing new since the last proposal.
 	Skipped string `json:"skipped,omitempty"`
+	// Founding is set when the proposal is a request to found the node.
+	Founding bool `json:"founding,omitempty"`
 }
 
 // domainTarget is the live domain document a proposal goes to, in a team
@@ -185,14 +187,27 @@ func (d *Node) proposeFrom(path string, owner bool, only string) ([]ProposeLine,
 	for _, fn := range doc.ForNodes() {
 		line := ProposeLine{Node: fn.Ref}
 		node, amb := ctx.LookupNode(fn.Ref)
-		switch {
-		case amb != nil:
+		if amb != nil {
 			line.Skipped = "the name needs its team (D022)"
-		case node == nil:
-			line.Skipped = "a new node: founding it comes with its own request"
-		}
-		if line.Skipped != "" {
 			lines = append(lines, line)
+			continue
+		}
+		if node == nil {
+			// A new node: a request to found it (6.21).
+			fd, err := d.foundingOf(fn.Ref, ctx, h, f)
+			if err != nil {
+				line.Skipped = err.Error()
+				lines = append(lines, line)
+				continue
+			}
+			line.Domain = fd.target
+			if only != "" && line.Domain != only {
+				continue
+			}
+			p := src
+			p.Target, p.Found = fd.target, fd.parent
+			p.Items, p.Re = newItems(doc.ProposalItems(fn.Ref, nil), fd.log.doc.FileProposals(), src.SourceID, fd.target, "")
+			lines = append(lines, d.writeProposal(fd.log, p, line, f.Path))
 			continue
 		}
 		team, name := node.Team(), node.DomainName()
@@ -211,24 +226,31 @@ func (d *Node) proposeFrom(path string, owner bool, only string) ([]ProposeLine,
 		}
 		p := src
 		p.Target = name
-		p.Items, p.Re = newItems(doc.ProposalItems(fn.Ref, node), t.doc.FileProposals(), src.SourceID, name)
-		if len(p.Items) == 0 {
-			line.Skipped = "nothing new since the last proposal"
-			lines = append(lines, line)
-			continue
-		}
-		e, err := d.addDomainEntry(t, nil, func(doc *bp.Document) (*bp.Entry, error) {
-			return bp.NewProposal(doc, addr.Canonical(d.self.Email), d.now(), p, d.signerIn(t.h))
-		})
-		if err != nil {
-			line.Skipped = err.Error()
-		} else {
-			line.Proposal, line.Items, line.Re = e.ID, len(p.Items), p.Re
-			d.logf("proposed %d items of %s to %s", len(p.Items), d.rel(f.Path), line.Domain)
-		}
-		lines = append(lines, line)
+		p.Items, p.Re = newItems(doc.ProposalItems(fn.Ref, node), t.doc.FileProposals(), src.SourceID, name, name)
+		lines = append(lines, d.writeProposal(t, p, line, f.Path))
 	}
 	return lines, nil
+}
+
+// writeProposal appends the proposal p to the log of t, and says so in line.
+func (d *Node) writeProposal(t *domainTarget, p bp.Proposal, line ProposeLine, from string) ProposeLine {
+	if len(p.Items) == 0 {
+		line.Skipped = "nothing new since the last proposal"
+		return line
+	}
+	e, err := d.addDomainEntry(t, nil, func(doc *bp.Document) (*bp.Entry, error) {
+		return bp.NewProposal(doc, addr.Canonical(d.self.Email), d.now(), p, d.signerIn(t.h))
+	})
+	if err != nil {
+		line.Skipped = err.Error()
+		return line
+	}
+	line.Proposal, line.Items, line.Re = e.ID, len(p.Items), p.Re
+	if p.Found != "" {
+		line.Founding = true
+	}
+	d.logf("proposed %d items of %s to %s", len(p.Items), d.rel(from), line.Domain)
+	return line
 }
 
 // newItems are the items still to propose from source, given the
@@ -237,7 +259,7 @@ func (d *Node) proposeFrom(path string, owner bool, only string) ([]ProposeLine,
 // it was adopted as, based on the version that stamped it. re is the
 // source's open proposal the new batch supersedes; when the open one
 // already holds exactly these items, nothing is proposed.
-func newItems(items []bp.ProposalItem, states []bp.ProposalState, source, node string) ([]bp.ProposalItem, string) {
+func newItems(items []bp.ProposalItem, states []bp.ProposalState, source, target, node string) ([]bp.ProposalItem, string) {
 	type closed struct {
 		hash    string
 		adopted bp.DecisionItem
@@ -246,7 +268,7 @@ func newItems(items []bp.ProposalItem, states []bp.ProposalState, source, node s
 	last := map[string]closed{}
 	var open *bp.ProposalState
 	for i, s := range states {
-		if s.Proposal.Direct || s.Proposal.SourceID != source {
+		if s.Proposal.Direct || s.Proposal.SourceID != source || s.Proposal.Target != target {
 			continue
 		}
 		if s.Open() {

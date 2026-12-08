@@ -4,7 +4,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { api, type Doc, type ProposalView } from './api'
-import { proposalState, Proposals } from './Proposals'
+import { Foundings, proposalState, Proposals } from './Proposals'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -71,4 +71,17 @@ it('lists the proposals; only the owner decides', async () => {
   await act(async () => decline.click())
   await act(async () => (document.querySelector('form button[type=submit]') as HTMLButtonElement).click())
   expect(spy).toHaveBeenCalledWith('parcels/loans-domain.md', open.id, { N1: '' }, { 'loans#L3': '' })
+})
+
+it('lists founding requests; only an owner of the target team answers', async () => {
+  const req = { ...open, proposal: { ...open.proposal, target: 'parcels/loans.night', found: 'parcels/loans@v2' } }
+  const d = (can: boolean) => ({ rel: 'parcels/night.md', foundings: [{ ...req, can_answer: can }] }) as unknown as Doc
+  await act(async () => root.render(<Foundings doc={d(false)} reload={() => {}} />))
+  expect(host.textContent).toContain('parcels/loans.night extending parcels/loans@v2')
+  expect(host.querySelector('[data-action="domain.found"]')).toBeNull()
+  const spy = vi.spyOn(api, 'found').mockResolvedValue({ decision: 'd', domain: 'loans.night', team: 'parcels', path: '/f/Personal/loans.night-domain.md' })
+  await act(async () => root.render(<Foundings doc={d(true)} reload={() => {}} />))
+  await act(async () => (host.querySelector('[data-action="domain.found"]') as HTMLButtonElement).click())
+  expect(spy).toHaveBeenCalledWith('parcels/night.md', open.id, false)
+  expect(host.textContent).toContain('is in Personal, unpublished')
 })

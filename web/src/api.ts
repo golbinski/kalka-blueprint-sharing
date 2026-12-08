@@ -526,6 +526,8 @@ export interface Doc {
   plan?: PlanView
   /** kalka_issue's key, such as DEV-123, shown in the title. */
   issue_key?: string
+  /** Requests to found a subdomain that this document's log carries (spec 6.21). */
+  foundings?: (ProposalView & { can_answer?: boolean })[]
 }
 
 /** A plan node on the way to a document, or one of its children. */
@@ -733,15 +735,17 @@ export interface ProposalView {
     source_id?: string
     source_version?: number
     re?: string
+    /** A request to found target (<team>/<domain>), extending this parent version. */
+    found?: string
     items: ProposalItem[]
   }
-  decision?: { re: string; on: number; items: DecisionItem[] }
+  decision?: { re: string; on?: number; founded?: string; items: DecisionItem[] }
   decided_by?: string
   decision_id?: string
   /** The domain release that carries the adopted items. */
   stamped?: number
   superseded?: string
-  outcome: '' | 'accepted' | 'partial' | 'declined'
+  outcome: '' | 'accepted' | 'partial' | 'declined' | 'founded'
   open: boolean
   source_rel?: string
   source_title?: string
@@ -779,6 +783,8 @@ export interface DomainRow {
   unreleased?: boolean
   open: number
   versions: number[]
+  /** The parent node, <team>/<domain> (spec 6.21). */
+  extends?: string
 }
 
 /** What the document view shows about a published document (spec 11.1, 19.5). */
@@ -1077,6 +1083,9 @@ export const api = {
   promote: (path: string) => call<{ ok: boolean }>('POST', '/api/promote', { path }),
   /** A direct proposal on a domain document (spec 6.21). */
   propose: (path: string, text: string) => call<{ proposal: string; items: number }>('POST', '/api/propose', { domain: path, text }),
+  /** A target team owner's answer to a request to found a subdomain. */
+  found: (path: string, request: string, decline: boolean, reason = '') =>
+    call<{ decision: string; domain: string; team: string; path?: string; kalka_id?: string }>('POST', '/api/found', { path, request, decline, reason }),
   /** The domain owner's decision on a proposal. */
   adopt: (path: string, proposal: string, adopt: Record<string, string>, decline: Record<string, string>) =>
     call<AdoptResult>('POST', '/api/adopt', { path, proposal, adopt, decline }),

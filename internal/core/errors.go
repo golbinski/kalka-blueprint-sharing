@@ -24,6 +24,8 @@ const (
 	KindOpenProposals   = "open-proposals"
 	KindAdoptConflict   = "adopt-conflict"
 	KindNothingProposed = "nothing-proposed"
+	// No log the target team holds can carry a founding request.
+	KindFoundingUnreachable = "founding-unreachable"
 	// KindKeyEdited: a release refused over kalka_ keys changed by hand
 	// (spec 6.20).
 	KindKeyEdited = "kalka-key-edited"

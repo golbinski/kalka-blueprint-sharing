@@ -138,6 +138,9 @@ func (d *Node) Approve(path, note string, incorporates []string) (ApproveResult,
 	if ts.Pending != "" {
 		return res, errors.New("this document was reassigned to you and your release has not been made yet: it follows when the earlier releases arrive; approve then")
 	}
+	if err := d.foundingCheck(f.Path, doc); err != nil {
+		return res, err
+	}
 	approvalNote := note
 	if ts.Unrel {
 		r, err := d.Release(f.Path, note, incorporates)

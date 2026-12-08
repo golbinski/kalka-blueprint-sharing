@@ -163,3 +163,47 @@ func cmdAdopt(args []string, stdout, stderr io.Writer) int {
 	fmt.Fprintln(stdout, "the adopted items are unreleased edits: review them, then release the domain")
 	return exitOK
 }
+
+// cmdFound is `kalka found <file> <request> [--id <name>=<id>]…` or
+// `kalka found <file> <request> --decline [--reason <text>]`: an owner of
+// the target team answers a request to found a subdomain (spec 6.21).
+// Accepting writes the new domain document into Personal, unpublished.
+func cmdFound(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("found", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	asJSON := fs.Bool("json", false, "print JSON")
+	decline := fs.Bool("decline", false, "decline the request")
+	reason := fs.String("reason", "", "why it is declined")
+	var ids strList
+	fs.Var(&ids, "id", "the id a new invariant gets, <name>=<id>; repeat for several")
+	pos, err := parseInterspersed(fs, args)
+	if err != nil || len(pos) != 2 || (*reason != "" && !*decline) || (*decline && len(ids) > 0) {
+		fmt.Fprintf(stderr, "usage: %s found <file> <request> [--id <name>=<id>]… [--json]\n       %s found <file> <request> --decline [--reason <text>] [--json]\n", name.Binary, name.Binary)
+		return exitUsage
+	}
+	req := core.FoundRequest{Path: absPath(pos[0]), Request: pos[1], Decline: *decline, Reason: *reason, IDs: map[string]string{}}
+	for _, it := range ids {
+		n, id, _ := strings.Cut(it, "=")
+		req.IDs[n] = id
+	}
+	c, code := daemonFor(*asJSON, stdout, stderr)
+	if c == nil {
+		return code
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	r, err := c.Found(ctx, req)
+	if err != nil {
+		return failWith(*asJSON, stdout, stderr, err)
+	}
+	if *asJSON {
+		writeJSON(stdout, r)
+		return exitOK
+	}
+	if r.Path == "" {
+		fmt.Fprintf(stdout, "declined founding %s/%s\n", r.Team, r.Domain)
+		return exitOK
+	}
+	fmt.Fprintf(stdout, "founded %s/%s: %s, unpublished; add its prose, then publish it to %s\n", r.Team, r.Domain, r.Path, r.Team)
+	return exitOK
+}

@@ -40,7 +40,7 @@ func TestProposalItemsAndBodies(t *testing.T) {
 	} else if b, ok := e.Proposal(); !ok || !b.Direct {
 		t.Fatalf("direct round trip %+v", b)
 	}
-	dec := Decision{Re: e.ID, On: 4, Items: []DecisionItem{{Name: "N1", Adopted: true, As: "L8"}, {Name: "library.loans#L5", Reason: "the desk still phones"}}}
+	dec := Decision{Re: e.ID, On: 4, Items: []DecisionItem{{Name: "N1", Adopted: true, As: "L8"}, {Name: "library.loans#L5", Reason: "the desk still phones"}, {Name: "desk hold", Adopted: true, As: "desk hold"}, {Name: "night slip"}}}
 	de, _ := NewDecision(target, "dana@example.org", time.Now(), dec, signerOf(k))
 	if b, ok := de.Decision(); !ok || b.Body() != dec.Body() || b.Item("library.loans#L3").Adopted {
 		t.Fatalf("decision %+v", b)

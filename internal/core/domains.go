@@ -36,7 +36,8 @@ type DomainInfo struct {
 	ParentLatest int64  `json:"parent_latest,omitempty"`
 	ParentRel    string `json:"parent_rel,omitempty"`
 	// Children are the subdomains held here that name this node's domain
-	// as their parent.
+	// as their parent, <team>/<domain>, of any team: "<child> extends
+	// <parent>" (spec 6.21).
 	Children []string `json:"children,omitempty"`
 	// Proposals are the proposals filed on this domain, oldest first
 	// (spec 6.21); CanPropose and CanAdopt say whether the local user may
@@ -84,6 +85,9 @@ type DomainRow struct {
 	Unreleased bool    `json:"unreleased,omitempty"`
 	Open       int     `json:"open"` // comments no release incorporated
 	Versions   []int64 `json:"versions"`
+	// Extends is the parent node, <team>/<domain>: "<child> extends
+	// <parent>" (spec 6.21), founded or made by hand.
+	Extends string `json:"extends,omitempty"`
 }
 
 // Domains lists the domain documents held here.
@@ -98,6 +102,9 @@ func (d *Node) Domains() []DomainRow {
 			continue
 		}
 		r := DomainRow{Team: in.Team, Domain: in.Domain, Title: in.Title, Path: in.Path, Rel: d.rel(in.Path), Versions: d.Store.Snapshots(in.Path)}
+		if up, ok := f.Doc.DomainParent(); ok {
+			r.Extends = up.Team + "/" + up.Domain
+		}
 		if r.Versions == nil {
 			r.Versions = []int64{}
 		}
@@ -162,7 +169,7 @@ func (d *Node) domainInfo(live string, doc *bp.Document, viewing int64) (*Domain
 		}
 	}
 	for _, c := range sd.Children(doc.Team(), doc.DomainName()) {
-		di.Children = append(di.Children, c.DomainName())
+		di.Children = append(di.Children, c.Team()+"/"+c.DomainName())
 	}
 	h, err := d.heldAt(live)
 	if err != nil || h.dir.Name != doc.Team() {
@@ -179,6 +186,9 @@ func (d *Node) domainInfo(live string, doc *bp.Document, viewing int64) (*Domain
 		head, _ := ch.Head()
 		di.CanAdopt = di.Owner != "" && bp.SameEmail(di.Owner, d.self.Email) && bp.SameEmail(head.Release.Owner, d.self.Email)
 		for _, s := range doc.FileProposals() {
+			if s.Proposal.Found != "" {
+				continue // a founding request: Foundings lists it
+			}
 			v := ProposalView{ProposalState: s, Outcome: s.Outcome(), Open: s.Open()}
 			if id := s.Proposal.SourceID; id != "" {
 				if f, err := d.Store.Find(id); err == nil && f != nil {

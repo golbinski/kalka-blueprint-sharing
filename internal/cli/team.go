@@ -528,6 +528,11 @@ func cmdDomains(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(tw, "%s/%s\t%s\t%s\t%d\t%s\n", r.Team, r.Domain, ver, owner, r.Open, r.Rel)
 	}
 	tw.Flush()
+	for _, r := range rows {
+		if r.Extends != "" {
+			fmt.Fprintf(stdout, "%s/%s extends %s\n", r.Team, r.Domain, r.Extends)
+		}
+	}
 	if !vs.live() {
 		notRunningNote(stdout)
 	}

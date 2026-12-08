@@ -17,7 +17,7 @@ import { TransferDialog } from './Transfer'
 import { archiveRole } from './Issue'
 import { ApprovalBadge, ApproveDialog, approveRole, approveVersion } from './approval'
 import { ownNodes } from './Goals'
-import { ProposeDialog, Proposals } from './Proposals'
+import { Foundings, ProposeDialog, Proposals } from './Proposals'
 import { KeyEditsNote, PropertiesDialog, TrackDialog, canEditProperties, untracked } from './Properties'
 import { docHref, plural, warningOf } from './util'
 
@@ -269,7 +269,9 @@ export function DocHeader({ doc, reload, onSeed, onPublish }: { doc: Doc; reload
         </div>
       )}
       {dm?.parent && !dm.viewing && <ParentLine dm={dm} />}
+      {dm && !dm.viewing && <ChildLines dm={dm} />}
       <Proposals doc={doc} reload={reload} />
+      <Foundings doc={doc} reload={reload} />
       {proposing && (
         <ProposeDialog
           doc={doc}
@@ -357,7 +359,21 @@ function ParentLine({ dm }: { dm: DomainInfo }) {
           v{dm.parent_latest} is available; this node moves to it when its owner changes kalka_parent.
         </>
       )}
-      {(dm.children ?? []).length > 0 && <span className="muted"> Subdomains here: {dm.children!.join(', ')}.</span>}
+    </div>
+  )
+}
+
+// ChildLines says, on a parent node, which subdomains held here extend it:
+// informed, never asked (spec 6.21).
+function ChildLines({ dm }: { dm: DomainInfo }) {
+  if (!dm.children?.length) return null
+  return (
+    <div className="doc-head-line muted">
+      {dm.children.map((c) => (
+        <div key={c}>
+          {c} extends {dm.team}/{dm.name}
+        </div>
+      ))}
     </div>
   )
 }

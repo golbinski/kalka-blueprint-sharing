@@ -88,6 +88,15 @@ type DocView struct {
 	// IssueKey is kalka_issue's payload, shown in the title whether or not
 	// a plugin knows the tracker.
 	IssueKey string `json:"issue_key,omitempty"`
+	// Foundings are the requests to found a subdomain this document's log
+	// carries (spec 6.21), each with whether the local user may answer it.
+	Foundings []FoundingView `json:"foundings,omitempty"`
+}
+
+// FoundingView is a founding request as the view shows it.
+type FoundingView struct {
+	ProposalView
+	CanAnswer bool `json:"can_answer,omitempty"`
 }
 
 // SeedInfo describes a seed in the document view.
@@ -246,6 +255,9 @@ func (d *Node) docView(_ context.Context, path string, doc *bp.Document, snapsho
 			att = merge.Attested(th.team(), v.KalkaID, entriesOf(doc))
 			v.Transfer = d.transferInfo(th, doc)
 		}
+	}
+	if snapshot == 0 && th != nil {
+		v.Foundings = d.foundingViews(doc)
 	}
 	var approval bp.Approval
 	if snapshot == 0 {

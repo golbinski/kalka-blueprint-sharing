@@ -55,20 +55,24 @@ type ProposalItem struct {
 //
 // A direct proposal says source:direct and has no plan.
 type Proposal struct {
-	Target        string         `json:"target"`
-	Direct        bool           `json:"direct,omitempty"`
-	SourceTeam    string         `json:"source_team,omitempty"`
-	SourceID      string         `json:"source_id,omitempty"`
-	SourceVersion int64          `json:"source_version,omitempty"`
-	SourcePlan    string         `json:"source_plan,omitempty"`
-	Re            string         `json:"re,omitempty"`
-	Items         []ProposalItem `json:"items"`
+	Target        string `json:"target"`
+	Direct        bool   `json:"direct,omitempty"`
+	SourceTeam    string `json:"source_team,omitempty"`
+	SourceID      string `json:"source_id,omitempty"`
+	SourceVersion int64  `json:"source_version,omitempty"`
+	SourcePlan    string `json:"source_plan,omitempty"`
+	Re            string `json:"re,omitempty"`
+	// Found is set on a request to found the new node Target
+	// (<team>/<domain>): the parent version it extends, as a pin.
+	Found string         `json:"found,omitempty"`
+	Items []ProposalItem `json:"items"`
 }
 
 var (
 	proposalHeadRe = regexp.MustCompile(`^proposal · target:(\S+) · source:(?:direct|([a-z0-9][a-z0-9-]{0,62})/([0-9a-f-]{1,64})@v([1-9][0-9]{0,17}) · plan:([0-9a-f]{64}))$`)
 	itemRe         = regexp.MustCompile(`^item · (invariant|term) · (\S.*?) · (new|change|retire)(?: · base:v([1-9][0-9]{0,17}))? · hash:([0-9a-f]{16})$`)
 	reRe           = regexp.MustCompile(`^re: ([0-9a-f]{32})$`)
+	foundRe        = regexp.MustCompile(`^found: (\S+@v[1-9][0-9]{0,17})$`)
 )
 
 // Body is the entry text of the proposal.
@@ -81,6 +85,9 @@ func (p Proposal) Body() string {
 	}
 	if p.Re != "" {
 		b.WriteString("\nre: " + p.Re)
+	}
+	if p.Found != "" {
+		b.WriteString("\nfound: " + p.Found)
 	}
 	for _, it := range p.Items {
 		fmt.Fprintf(&b, "\nitem · %s · %s · %s", it.Kind, it.Name, it.Case)
@@ -115,6 +122,11 @@ func (e *Entry) Proposal() (Proposal, bool) {
 	if len(rest) > 0 {
 		if r := reRe.FindStringSubmatch(rest[0]); r != nil {
 			p.Re, rest = r[1], rest[1:]
+		}
+	}
+	if len(rest) > 0 {
+		if r := foundRe.FindStringSubmatch(rest[0]); r != nil {
+			p.Found, rest = r[1], rest[1:]
 		}
 	}
 	for _, l := range rest {
@@ -156,21 +168,29 @@ type DecisionItem struct {
 //	adopted · N1 · as:L8
 //	declined · library.loans#L5 · the desk still phones
 type Decision struct {
-	Re    string         `json:"re"`
-	On    int64          `json:"on"`
-	Items []DecisionItem `json:"items"`
+	Re string `json:"re"`
+	On int64  `json:"on,omitempty"`
+	// Founded answers a founding request (6.21): the new document's
+	// kalka_id, or "-" when the request was declined. Such a decision
+	// cites no version: a team owner of the target team writes it.
+	Founded string         `json:"founded,omitempty"`
+	Items   []DecisionItem `json:"items"`
 }
 
 var (
-	decisionHeadRe = regexp.MustCompile(`^decision · re:([0-9a-f]{32}) · on:v([1-9][0-9]{0,17})$`)
-	adoptedRe      = regexp.MustCompile(`^adopted · (\S.*?) · as:(\S+)$`)
-	declinedRe     = regexp.MustCompile(`^declined · (\S+?)(?: · (.+))?$`)
+	decisionHeadRe = regexp.MustCompile(`^decision · re:([0-9a-f]{32}) · (?:on:v([1-9][0-9]{0,17})|founded:([0-9a-f-]{1,64}|-))$`)
+	adoptedRe      = regexp.MustCompile(`^adopted · (\S.*?) · as:(\S.*)$`)
+	declinedRe     = regexp.MustCompile(`^declined · (\S.*?)(?: · (.+))?$`)
 )
 
 // Body is the entry text of the decision.
 func (d Decision) Body() string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "decision · re:%s · on:v%d", d.Re, d.On)
+	if d.Founded != "" {
+		fmt.Fprintf(&b, "decision · re:%s · founded:%s", d.Re, d.Founded)
+	} else {
+		fmt.Fprintf(&b, "decision · re:%s · on:v%d", d.Re, d.On)
+	}
 	for _, it := range d.Items {
 		if it.Adopted {
 			fmt.Fprintf(&b, "\nadopted · %s · as:%s", it.Name, it.As)
@@ -194,7 +214,7 @@ func (e *Entry) Decision() (Decision, bool) {
 		return Decision{}, false
 	}
 	on, _ := strconv.ParseInt(m[2], 10, 64)
-	d := Decision{Re: m[1], On: on}
+	d := Decision{Re: m[1], On: on, Founded: strings.ToLower(m[3])}
 	for _, l := range lines[1:] {
 		if a := adoptedRe.FindStringSubmatch(l); a != nil {
 			d.Items = append(d.Items, DecisionItem{Name: a[1], Adopted: true, As: a[2]})
@@ -363,6 +383,9 @@ func (s ProposalState) Resolved() bool {
 	if s.Decision == nil {
 		return false
 	}
+	if s.Decision.Founded != "" {
+		return true // the new document stamps its items itself
+	}
 	for _, it := range s.Decision.Items {
 		if it.Adopted {
 			return s.Stamped > 0
@@ -375,6 +398,13 @@ func (s ProposalState) Resolved() bool {
 func (s ProposalState) Outcome() string {
 	if s.Decision == nil {
 		return ""
+	}
+	switch s.Decision.Founded {
+	case "":
+	case "-":
+		return "declined"
+	default:
+		return "founded"
 	}
 	n := 0
 	for _, it := range s.Proposal.Items {
@@ -401,6 +431,13 @@ func (s ProposalState) Outcome() string {
 // incorporates it. Pure: the same entries give the same states in any
 // order of arrival.
 func ProposalsOf(releases, entries []*Entry) []ProposalState {
+	return ProposalsWith(releases, entries, nil)
+}
+
+// ProposalsWith is ProposalsOf where founder says who may answer a
+// founding request (<team>/<domain>): a team owner of the target team. nil (the file's
+// view, which knows no team) takes any signed answer.
+func ProposalsWith(releases, entries []*Entry, founder func(target, email string) bool) []ProposalState {
 	owner := map[int64]string{}
 	incorporated := map[string]int64{}
 	for _, e := range releases {
@@ -431,7 +468,13 @@ func ProposalsOf(releases, entries []*Entry) []ProposalState {
 			continue
 		}
 		s := byID[d.Re]
-		if s == nil || s.Decision != nil || owner[d.On] == "" || !SameEmail(owner[d.On], e.Author) {
+		if s == nil || s.Decision != nil || (s.Proposal.Found != "") != (d.Founded != "") {
+			continue
+		}
+		if d.Founded != "" && founder != nil && !founder(s.Proposal.Target, e.Author) {
+			continue
+		}
+		if d.Founded == "" && (owner[d.On] == "" || !SameEmail(owner[d.On], e.Author)) {
 			continue
 		}
 		dd := d

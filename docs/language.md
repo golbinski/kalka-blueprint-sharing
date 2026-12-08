@@ -157,7 +157,7 @@ term renewal: Another loan period for a copy already lent
 retires library#overdue-slip
 ```
 
-A term is named by its slug in `retires`: lower case, spaces as dashes. Approving the blueprint proposes each block's items to its node; the node's owner adopts or declines each one, and the next domain release carries what was adopted (specification 6.21). The checker then says per item what became of it: adopted and released with its id there (A001), adopted (A002), declined with the reason (A003), or still open (A004).
+A term is named by its slug in `retires`: lower case, spaces as dashes. Approving the blueprint proposes each block's items to its node; the node's owner adopts or declines each one, and the next domain release carries what was adopted (specification 6.21). The checker then says per item what became of it: adopted and released with its id there (A001), adopted (A002), declined with the reason (A003), or still open (A004). A `for` naming a new child of a node on the path is a request to found that subdomain, answered by the owners of the team it would live in (bare: the blueprint's own team; `platform/library.renewals`: platform).
 
 ### 7.4 glossary
 

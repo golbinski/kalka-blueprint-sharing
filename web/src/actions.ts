@@ -26,6 +26,7 @@ export const ACTIONS = {
   'doc.archive': 'Archive, Unarchive (kalka archive)',
   'doc.approve': 'Approve vN (kalka approve)',
   'domain.propose': 'Propose change… on a domain (kalka propose)',
+  'domain.found': 'Found it…, Decline on a request to found a subdomain (kalka found)',
   'domain.adopt': 'Decide… on a proposal: adopt or decline its items (kalka adopt)',
   'transfer.accept': 'Accept a transfer (kalka transfer accept)',
   'transfer.decline': 'Decline a transfer (kalka transfer decline)',

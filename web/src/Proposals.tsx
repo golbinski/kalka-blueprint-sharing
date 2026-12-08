@@ -189,3 +189,58 @@ export function ProposeDialog({ doc, onClose, onDone }: { doc: Doc; onClose: () 
     </Modal>
   )
 }
+
+/** Foundings lists the requests to found a subdomain carried by this
+ * document's log, with Found it… and Decline for an owner of the target
+ * team. Accepting writes the new domain document into Personal. */
+export function Foundings({ doc, reload }: { doc: Doc; reload: () => void }) {
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  const [made, setMade] = useState('')
+  const fs = (doc.foundings ?? []).filter((f) => !f.superseded)
+  if (fs.length === 0) return null
+  const answer = async (id: string, decline: boolean) => {
+    setBusy(true)
+    setErr('')
+    try {
+      const r = await api.found(doc.rel, id, decline)
+      if (r.path) setMade(`${r.team}/${r.domain} is in Personal, unpublished: add its prose, then publish it to ${r.team}.`)
+      reload()
+    } catch (e) {
+      setErr((e as Error).message)
+    }
+    setBusy(false)
+  }
+  return (
+    <section className="proposals" aria-label="Requests to found a subdomain">
+      <h3>Requests to found a subdomain</h3>
+      {fs.map((p) => (
+        <details key={p.id} open={p.open}>
+          <summary>
+            <span className={'tbadge ' + (p.open ? 'warn' : p.outcome === 'declined' ? 'outline' : 'ok')}>{p.open ? 'open' : p.outcome}</span> {p.proposal.target} extending {p.proposal.found}, {plural(p.proposal.items.length, 'item')} <Source p={p} />
+            {p.can_answer && (
+              <>
+                <button type="button" className="primary small" {...act('domain.found')} disabled={busy} onClick={() => answer(p.id, false)}>
+                  Found it
+                </button>
+                <button type="button" className="small" disabled={busy} onClick={() => answer(p.id, true)}>
+                  Decline
+                </button>
+              </>
+            )}
+          </summary>
+          <ul className="proposal-items">
+            {p.proposal.items.map((it) => (
+              <li key={it.name}>
+                <div className="small">{itemLabel(it)}</div>
+                <pre className="small">{it.text}</pre>
+              </li>
+            ))}
+          </ul>
+        </details>
+      ))}
+      {made && <p className="small">{made}</p>}
+      {err && <p className="error-text">{err}</p>}
+    </section>
+  )
+}
