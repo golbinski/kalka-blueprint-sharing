@@ -21,6 +21,7 @@ const teamUsage = `usage:
   %[1]s team invite <email> [--expires 72h]
   %[1]s team uninvite <invite id>
   %[1]s team members | log | invites
+  %[1]s team deps [<team>]      the teams it depends on, and those depending on it
   %[1]s team sync              replicate with every member now
   %[1]s team remove <email> [--dry-run]
   %[1]s team add-owner <email> | remove-owner <email>
@@ -44,7 +45,10 @@ func cmdTeam(args []string, stdout, stderr io.Writer) int {
 		return bad()
 	}
 	need := map[string]int{"create": 2, "invite": 2, "uninvite": 2, "members": 1, "log": 1, "invites": 1, "remove": 2,
-		"add-owner": 2, "remove-owner": 2, "sync": 1}
+		"add-owner": 2, "remove-owner": 2, "sync": 1, "deps": 1}
+	if pos[0] == "deps" && len(pos) == 2 && *team == "" {
+		*team, pos = pos[1], pos[:1]
+	}
 	if n, ok := need[pos[0]]; !ok || len(pos) != n {
 		return bad()
 	}
@@ -55,6 +59,22 @@ func cmdTeam(args []string, stdout, stderr io.Writer) int {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	fail := func(err error) int { return failWith(*asJSON, stdout, stderr, err) }
+	if pos[0] == "deps" {
+		vs, code := openViews(*asJSON, stdout, stderr)
+		if vs == nil {
+			return code
+		}
+		v, err := vs.deps(ctx, *team)
+		if err != nil {
+			return fail(err)
+		}
+		if *asJSON {
+			writeJSON(stdout, v)
+			return exitOK
+		}
+		printDeps(stdout, v)
+		return exitOK
+	}
 	if pos[0] == "members" || pos[0] == "log" || pos[0] == "invites" {
 		vs, code := openViews(*asJSON, stdout, stderr)
 		if vs == nil {
@@ -582,4 +602,39 @@ func joinShow(token string, asJSON bool, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stdout, "join with: %s join %s\n", name.Binary, p.Token)
 	}
 	return exitOK
+}
+
+// printDeps prints a team's dependencies and the lines for the reader
+// (spec 19.8).
+func printDeps(w io.Writer, v core.DepsView) {
+	line := func(d core.TeamDep) string {
+		s := d.Team
+		if !d.Direct {
+			s += " (through another team)"
+		}
+		if !d.Held {
+			s += " (not kept here)"
+		}
+		if len(d.Via) > 0 {
+			s += ": " + strings.Join(d.Via, ", ")
+		}
+		return s
+	}
+	if len(v.DependsOn) == 0 {
+		fmt.Fprintf(w, "%s depends on no other team\n", v.Team)
+	} else {
+		fmt.Fprintf(w, "%s depends on:\n", v.Team)
+		for _, d := range v.DependsOn {
+			fmt.Fprintf(w, "  %s\n", line(d))
+		}
+	}
+	if len(v.Dependents) > 0 {
+		fmt.Fprintf(w, "depending on %s:\n", v.Team)
+		for _, d := range v.Dependents {
+			fmt.Fprintf(w, "  %s\n", line(d))
+		}
+	}
+	for _, l := range v.Lines {
+		fmt.Fprintln(w, l.Text)
+	}
 }

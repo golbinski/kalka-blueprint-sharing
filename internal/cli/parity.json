@@ -11,6 +11,7 @@
     { "command": "team members", "class": "view", "place": "Team" },
     { "command": "team log", "class": "view", "place": "Team, history" },
     { "command": "team invites", "class": "view", "place": "Team, Invite a teammate" },
+    { "command": "team deps", "class": "view", "place": "Team, Dependencies" },
     { "command": "team remove", "class": "workflow", "action": "team.remove" },
     { "command": "team add-owner", "class": "workflow", "action": "team.owner" },
     { "command": "team remove-owner", "class": "workflow", "action": "team.owner" },

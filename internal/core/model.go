@@ -91,6 +91,10 @@ type DocView struct {
 	// Foundings are the requests to found a subdomain this document's log
 	// carries (spec 6.21), each with whether the local user may answer it.
 	Foundings []FoundingView `json:"foundings,omitempty"`
+	// Gaps are the viewer's lines about teams on its paths (spec 19.8): a
+	// team not kept here, a for node not proposed to because the
+	// approver is not in its team. Information only; never in check.
+	Gaps []string `json:"gaps,omitempty"`
 }
 
 // FoundingView is a founding request as the view shows it.
@@ -265,6 +269,7 @@ func (d *Node) docView(_ context.Context, path string, doc *bp.Document, snapsho
 		if approval.State != "" {
 			v.Approval = &approval
 		}
+		v.Gaps = d.gapLines(doc, res.Context, approval)
 	}
 	rev := doc.Rev()
 	for _, it := range doc.Items() {

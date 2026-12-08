@@ -272,6 +272,11 @@ export function DocHeader({ doc, reload, onSeed, onPublish }: { doc: Doc; reload
       {dm && !dm.viewing && <ChildLines dm={dm} />}
       <Proposals doc={doc} reload={reload} />
       <Foundings doc={doc} reload={reload} />
+      {(doc.gaps ?? []).map((g) => (
+        <div key={g} className="doc-head-line muted">
+          {g}
+        </div>
+      ))}
       {proposing && (
         <ProposeDialog
           doc={doc}

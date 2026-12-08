@@ -5,7 +5,7 @@
 // Creating and joining teams is in the switcher.
 import { useCallback, useEffect, useState } from 'react'
 import { act } from './actions'
-import { api, type BlueprintInfo, type DomainRow, type InviteResult, type Reassigned, type Team, type TeamMember } from './api'
+import { api, type BlueprintInfo, type DepsView, type DomainRow, type InviteResult, type Reassigned, type Team, type TeamMember } from './api'
 import { Menu } from './Menu'
 import { findTeam, shortName } from './scope'
 import { Transfers } from './Transfer'
@@ -275,6 +275,7 @@ function TeamCard({ t, self, reload, reloadKey, list }: { t: Team; self: string;
           <dt>Blueprints</dt>
           <dd className="small">{plural(t.published, 'published blueprint')} on this computer</dd>
         </dl>
+        <Dependencies team={t.team} reloadKey={reloadKey} run={run} />
         <h3>Key fingerprints</h3>
         <p className="muted small">Members trust each other's keys through the team's signed history, so nobody has to compare these.</p>
         <ul className="plain small">
@@ -312,6 +313,64 @@ function TeamCard({ t, self, reload, reloadKey, list }: { t: Team; self: string;
         )}
       </details>
     </section>
+  )
+}
+
+// Dependencies are the teams this one rests on and those resting on it,
+// with the lines for the reader's roles and an invite per person (spec
+// 19.8). Information only.
+function Dependencies({ team, reloadKey, run }: { team: string; reloadKey: number; run: (f: () => Promise<unknown>) => Promise<void> }) {
+  const [v, setV] = useState<DepsView | null>(null)
+  const [made, setMade] = useState<Record<string, InviteResult>>({})
+  useEffect(() => {
+    api.teamDeps(team).then(setV, () => setV(null))
+  }, [team, reloadKey])
+  if (!v || (v.depends_on.length === 0 && v.dependents.length === 0)) return null
+  return (
+    <>
+      <h3>Dependencies</h3>
+      <ul className="plain small">
+        {v.depends_on.map((d) => (
+          <li key={'on' + d.team}>
+            Depends on {d.team}
+            {!d.direct && <span className="muted"> through another team</span>}
+            {!d.held && <span className="muted"> · not kept here</span>}
+          </li>
+        ))}
+        {v.dependents.map((d) => (
+          <li key={'by' + d.team}>
+            {d.team} depends on this team{!d.direct && <span className="muted"> through another team</span>}
+          </li>
+        ))}
+      </ul>
+      {v.lines.map((l) => (
+        <p key={l.text} className="small">
+          {l.text}
+          {(l.invite ?? []).map((email) => (
+            <button
+              key={email}
+              type="button"
+              className="small"
+              {...act('team.invite')}
+              disabled={!!made[l.team + email]}
+              onClick={() =>
+                run(async () => {
+                  const i = await api.invite(l.team!, email, '')
+                  setMade((m) => ({ ...m, [l.team + email]: i }))
+                })
+              }
+            >
+              {made[l.team + email] ? `Invited ${shortName(email)}` : `Invite ${shortName(email)}`}
+            </button>
+          ))}
+        </p>
+      ))}
+      {Object.entries(made).map(([k, i]) => (
+        <pre key={k} className="small invite-message">
+          {inviteMessage(i)}
+        </pre>
+      ))}
+    </>
   )
 }
 
@@ -605,6 +664,11 @@ export function DomainsPage({ team, reloadKey, list }: { team: string; reloadKey
                     <div className="muted small mono">
                       {r.team}/{r.domain}
                     </div>
+                    {r.extends && (
+                      <div className="muted small">
+                        {r.team}/{r.domain} extends {r.extends}
+                      </div>
+                    )}
                   </td>
                   <td>
                     {r.version > 0 ? `v${r.version}` : 'draft'}

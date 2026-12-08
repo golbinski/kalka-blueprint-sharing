@@ -1122,6 +1122,7 @@ Team commands take `--team <name or hash>`; with exactly one team it may be omit
 | `kalka join --list` | view | Joins in progress or failed, with attempts, expiry and reason. | Join screen, Needs you |
 | `kalka join --forget <id, link or token>` | daemon | Stop a pending join or clear a failed one. | Join screen *Cancel this join*, *Dismiss* |
 | `kalka team members\|log\|invites` | view | The roster with presence, the log, or the invites made here. | Team |
+| `kalka team deps [<team>]` | view | The teams it depends on and those depending on it, with the lines for the reader (19.8). | Team, *Dependencies* |
 | `kalka team remove <email> [--dry-run]` | daemon | Remove a member; `--dry-run` lists the documents that would be reassigned. | Team ⋯ *Remove from team…* |
 | `kalka team add-owner\|remove-owner <email>` | daemon | Roster changes (19.3). | Team ⋯ *Make team owner…*, *Remove as team owner…* |
 | `kalka team sync` | daemon | Start a replication round now. | Team *Sync now* |
@@ -1588,6 +1589,15 @@ Single use holds in two places: the issuing owner's `invites.yaml`, and the repl
 **Parsing.** One function parses what a user gives: a `kalka://join/<token>` link or a bare token, in any letter case, with surrounding whitespace or angle brackets as chat tools add them, at most 4 KiB. Line breaks inside are ignored (mail wraps long lines), and so is one trailing slash, which some systems add to a link. Another scheme, another path, extra path parts, a query, a fragment or a damaged checksum are refused with `invite-token`. The team name and the inviter are claims until the join completes, and are rendered as text.
 
 **Links.** The `kalka` URL scheme is registered per user (23). The program that receives a link hands it to the running app with `POST /api/ui/show` on the join route and exits; with no shell running, the shell starts on that route; without a desktop shell, `kalka open <link>` opens the browser there and `kalka join <link>` joins directly. A link can only open the join screen.
+
+### 19.8 Dependencies between teams
+
+Team T **depends on** team F when a document of T pins a node of F anywhere along its domain paths: any `kalka_parent` pin on the way to the roots, through every plan parent of a blueprint and every domain parent of a node. It is computed from the files held here, never declared and never stored; membership is binary (someone is in F's log or isn't), and open invites are not counted. Everything below is information: no diagnostic, nothing blocks, and none of it appears in `check`, `context`, `graph` or `invariants`, whose output does not depend on who runs them.
+
+- **Lines by role.** An owner of F who is also in T: "2 of 3 members of T aren't in F: jan, olga", with *Invite* per person (one ordinary invite each, 19.7). An owner of T who isn't an owner of F: the same list with "ask an owner of F" when they hold F, "T depends on F. You aren't in F; ask one of its owners" when they don't. Another member of T who doesn't hold F: "T depends on F, which is not kept here. Ask your team owner for an invite to F." An owner of F, for each dependent T held here: "T depends on this team; its owner marek is not a co-owner here".
+- **Cycles.** Teams that depend on each other, directly or through others, are a design smell: "Teams depend on each other in a cycle: app-a › platform › app-a", in each such team's view. A cycle of domain `kalka_parent` pins stays the error `D003`.
+- **On a document.** A team on its paths that is not kept here: "Its domain path goes through F, which is not kept here. Ask your team owner for an invite to F." An approved blueprint whose approver isn't in the team of a `for` node: "Not proposed to F: you're not in F" (6.21).
+- **Where.** The Team view lists the dependencies (*Dependencies*), the lines and the invites; `kalka team deps [<team>] [--json]` prints the same from the local files, with or without the daemon. The order of everything is fixed (by team name, then path), so the output is the same whatever order the files arrived in.
 
 ---
 

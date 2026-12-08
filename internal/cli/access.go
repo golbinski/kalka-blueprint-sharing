@@ -142,6 +142,13 @@ func (v *views) team(ctx context.Context, ref string) (core.TeamView, error) {
 	return v.n.Team(ref)
 }
 
+func (v *views) deps(ctx context.Context, team string) (core.DepsView, error) {
+	if v.c != nil {
+		return v.c.TeamDeps(ctx, team)
+	}
+	return v.n.TeamDeps(team)
+}
+
 func (v *views) domains(ctx context.Context, team string) ([]core.DomainRow, error) {
 	if v.c != nil {
 		return v.c.Domains(ctx, team)

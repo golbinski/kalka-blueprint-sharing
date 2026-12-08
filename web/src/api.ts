@@ -528,6 +528,8 @@ export interface Doc {
   issue_key?: string
   /** Requests to found a subdomain that this document's log carries (spec 6.21). */
   foundings?: (ProposalView & { can_answer?: boolean })[]
+  /** The reader's lines about teams on its paths (spec 19.8). */
+  gaps?: string[]
 }
 
 /** A plan node on the way to a document, or one of its children. */
@@ -785,6 +787,23 @@ export interface DomainRow {
   versions: number[]
   /** The parent node, <team>/<domain> (spec 6.21). */
   extends?: string
+}
+
+/** A team's dependencies (spec 19.8). */
+export interface TeamDep {
+  team: string
+  held: boolean
+  direct: boolean
+  via?: string[]
+  missing?: string[]
+}
+
+export interface DepsView {
+  team: string
+  depends_on: TeamDep[]
+  dependents: TeamDep[]
+  cycles?: string[][]
+  lines: { text: string; team?: string; invite?: string[] }[]
 }
 
 /** What the document view shows about a published document (spec 11.1, 19.5). */
@@ -1050,6 +1069,8 @@ export const api = {
     call<WaitingItem[] | null>('GET', '/api/waiting' + scope(team)).then((l) => l ?? []),
   markSeen: (path: string) => call<{ cleared: boolean }>('POST', '/api/waiting/seen', { path }),
   createTeam: (name: string) => call<Team>('POST', '/api/teams', { name }),
+  /** A team's dependencies on other teams, for the reader (spec 19.8). */
+  teamDeps: (team: string) => call<DepsView>('GET', `/api/teams/${enc(team)}/deps`),
   invite: (team: string, email: string, expires: string) => call<InviteResult>('POST', `/api/teams/${enc(team)}/invites`, { email, expires }),
   cancelInvite: (id: string) => call<object>('DELETE', '/api/invites/' + enc(id)),
   removalPreview: (team: string, email: string) =>

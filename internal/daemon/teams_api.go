@@ -54,6 +54,14 @@ func (d *Daemon) mountTeams(mux *http.ServeMux) {
 		}
 		writeJSON(w, http.StatusOK, struct{}{})
 	})
+	mux.HandleFunc("GET /api/teams/{team}/deps", func(w http.ResponseWriter, r *http.Request) {
+		v, err := d.TeamDeps(teamRef(r))
+		if err != nil {
+			fail(w, http.StatusBadRequest, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, v)
+	})
 	mux.HandleFunc("GET /api/teams/{team}/removal", func(w http.ResponseWriter, r *http.Request) {
 		docs, err := d.RemovalPreview(teamRef(r), r.URL.Query().Get("email"))
 		if err != nil {
@@ -465,6 +473,12 @@ func (c *Client) Teams(ctx context.Context) ([]core.TeamView, error) {
 func (c *Client) Team(ctx context.Context, team string) (core.TeamView, error) {
 	var v core.TeamView
 	return v, c.do(ctx, http.MethodGet, teamPath(team), nil, &v)
+}
+
+// TeamDeps is a team's dependencies on other teams (spec 19.8).
+func (c *Client) TeamDeps(ctx context.Context, team string) (core.DepsView, error) {
+	var v core.DepsView
+	return v, c.do(ctx, http.MethodGet, teamPath(team)+"/deps", nil, &v)
 }
 
 // CreateTeam creates a team.
