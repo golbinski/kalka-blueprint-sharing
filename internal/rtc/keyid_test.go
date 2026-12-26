@@ -1,4 +1,4 @@
-package transport
+package rtc
 
 import (
 	"context"
@@ -9,8 +9,8 @@ import (
 	"time"
 
 	"github.com/golbinski/kalka/internal/peerid"
-	"github.com/golbinski/kalka/internal/peerjs"
 	"github.com/golbinski/kalka/internal/rendezvous"
+	"github.com/golbinski/kalka/internal/transport"
 )
 
 // keyNode registers the key id of priv (with a proof).
@@ -19,13 +19,13 @@ func (h *harness) keyNode(t *testing.T, email string, priv ed25519.PrivateKey) (
 	id, proof := peerid.Proof(priv, time.Now())
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	sig, err := peerjs.DialQuery(ctx, h.info, id, url.Values{peerid.ProofParam: {proof}})
+	sig, err := DialQuery(ctx, h.info, id, url.Values{peerid.ProofParam: {proof}})
 	if err != nil {
 		return nil, err
 	}
 	ep := NewEndpoint(sig, Options{Loopback: true})
 	t.Cleanup(func() { ep.Close(); sig.Close() })
-	return &node{id: Identity{Email: email, Key: priv}, sig: sig, ep: ep}, nil
+	return &node{id: transport.Identity{Email: email, Key: priv}, sig: sig, ep: ep}, nil
 }
 
 func newKey() ed25519.PrivateKey {
@@ -34,7 +34,7 @@ func newKey() ed25519.PrivateKey {
 }
 
 // handshakeBoth is connect with the peers' results.
-func handshakeBoth(t *testing.T, a, b *node, verifyA Verifier) (pa, pb Peer, errA, errB error) {
+func handshakeBoth(t *testing.T, a, b *node, verifyA transport.Verifier) (pa, pb transport.Peer, errA, errB error) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
@@ -51,7 +51,7 @@ func handshakeBoth(t *testing.T, a, b *node, verifyA Verifier) (pa, pb Peer, err
 			return
 		}
 		defer c.Close()
-		pb, errB = Handshake(c, b.id, nil)
+		pb, errB = transport.Handshake(c, b.id, nil)
 		select {
 		case <-aDone:
 		case <-ctx.Done():
@@ -65,7 +65,7 @@ func handshakeBoth(t *testing.T, a, b *node, verifyA Verifier) (pa, pb Peer, err
 		return pa, pb, err, errB
 	}
 	defer c.Close()
-	pa, errA = Handshake(c, a.id, verifyA)
+	pa, errA = transport.Handshake(c, a.id, verifyA)
 	close(aDone)
 	<-done
 	return
@@ -99,13 +99,13 @@ func TestKeyIDSquatter(t *testing.T) {
 	vpub := victim.Public().(ed25519.PublicKey)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	sig, err := peerjs.Dial(ctx, h.info, KeyPeerID(vpub)) // no proof needed here
+	sig, err := Dial(ctx, h.info, transport.KeyPeerID(vpub)) // no proof needed here
 	if err != nil {
 		t.Fatal(err)
 	}
 	ep := NewEndpoint(sig, Options{Loopback: true})
 	t.Cleanup(func() { ep.Close(); sig.Close() })
-	squatter := &node{id: Identity{Email: "stacks@library.example", Key: newKey()}, sig: sig, ep: ep}
+	squatter := &node{id: transport.Identity{Email: "stacks@library.example", Key: newKey()}, sig: sig, ep: ep}
 
 	dialer, err := h.keyNode(t, "desk@library.example", newKey())
 	if err != nil {
@@ -129,12 +129,12 @@ func TestKeyIDSquatterRefusedByKalkaRendezvous(t *testing.T) {
 	victim := newKey()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	if _, err := peerjs.Dial(ctx, h.info, KeyPeerID(victim.Public().(ed25519.PublicKey))); err == nil || !strings.Contains(err.Error(), "Key id refused") {
+	if _, err := Dial(ctx, h.info, transport.KeyPeerID(victim.Public().(ed25519.PublicKey))); err == nil || !strings.Contains(err.Error(), "Key id refused") {
 		t.Fatalf("registered without proof: %v", err)
 	}
 	// Somebody else's proof does not help either.
 	_, proof := peerid.Proof(newKey(), time.Now())
-	if _, err := peerjs.DialQuery(ctx, h.info, KeyPeerID(victim.Public().(ed25519.PublicKey)), url.Values{peerid.ProofParam: {proof}}); err == nil {
+	if _, err := DialQuery(ctx, h.info, transport.KeyPeerID(victim.Public().(ed25519.PublicKey)), url.Values{peerid.ProofParam: {proof}}); err == nil {
 		t.Fatal("registered with another key's proof")
 	}
 }

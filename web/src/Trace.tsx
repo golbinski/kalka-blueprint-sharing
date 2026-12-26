@@ -1069,8 +1069,10 @@ export function TracePage({ doc, index, nodeId, reload }: { doc: Doc; index: num
       setSelected(id)
       setPicked(d)
       clear()
+      // The address names what is on the screen, so it can be passed on.
+      history.replaceState(null, '', traceHref(doc.rel, index) + (id ? '?node=' + encodeURIComponent(id) : ''))
     },
-    [clear],
+    [clear, doc.rel, index],
   )
   const [all, setAll] = useState(loadContracts)
   useEffect(() => select(nodeId), [nodeId, index, select])

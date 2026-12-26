@@ -1,4 +1,4 @@
-package transport
+package rtc
 
 import (
 	"context"
@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/golbinski/kalka/internal/peerjs"
+	"github.com/golbinski/kalka/internal/transport"
 )
 
 // TestCloudProbe checks that the public PeerJS cloud relays presence probes
@@ -29,12 +30,12 @@ func TestCloudProbe(t *testing.T) {
 		if ids[email] == "" {
 			k := make([]byte, ed25519.SeedSize)
 			copy(k, tag+email)
-			ids[email] = KeyPeerID(ed25519.NewKeyFromSeed(k).Public().(ed25519.PublicKey))
+			ids[email] = transport.KeyPeerID(ed25519.NewKeyFromSeed(k).Public().(ed25519.PublicKey))
 		}
 		return ids[email]
 	}
 	dial := func(email string) *Endpoint {
-		sig, err := peerjs.Dial(ctx, srv, id(email))
+		sig, err := Dial(ctx, srv, id(email))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -43,15 +44,15 @@ func TestCloudProbe(t *testing.T) {
 		return ep
 	}
 	a, _ := dial("alice@corp.com"), dial("bob@corp.com")
-	if p := a.Probe(ctx, id("bob@corp.com")); p != Online {
+	if p := a.Probe(ctx, id("bob@corp.com")); p != transport.Online {
 		t.Fatalf("bob: %s", p)
 	}
-	if p := a.Probe(ctx, id("nobody@corp.com")); p != Offline {
+	if p := a.Probe(ctx, id("nobody@corp.com")); p != transport.Offline {
 		t.Fatalf("nobody: %s", p)
 	}
 	// The socket must still be usable: the cloud closes it on messages it
 	// dislikes.
-	if p := a.Probe(ctx, id("bob@corp.com")); p != Online {
+	if p := a.Probe(ctx, id("bob@corp.com")); p != transport.Online {
 		t.Fatalf("bob again: %s", p)
 	}
 }

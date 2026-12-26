@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"github.com/golbinski/kalka/internal/agents"
+	"github.com/golbinski/kalka/internal/api"
 	"github.com/golbinski/kalka/skills"
 )
 
@@ -20,11 +21,11 @@ func (d *Daemon) mountAgents(mux *http.ServeMux) {
 	answer := func(w http.ResponseWriter, err error) {
 		switch {
 		case errors.Is(err, agents.ErrNotConnected):
-			fail(w, http.StatusConflict, err)
+			api.Fail(w, http.StatusConflict, err)
 		case err != nil:
-			fail(w, http.StatusBadGateway, err)
+			api.Fail(w, http.StatusBadGateway, err)
 		default:
-			writeJSON(w, http.StatusOK, d.agents().State())
+			api.WriteJSON(w, http.StatusOK, d.agents().State())
 		}
 	}
 	mux.HandleFunc("GET /api/agents", func(w http.ResponseWriter, _ *http.Request) { answer(w, nil) })
@@ -32,8 +33,8 @@ func (d *Daemon) mountAgents(mux *http.ServeMux) {
 		var req struct {
 			Checks *bool `json:"check_after_edit"`
 		}
-		if err := readBody(r, &req); err != nil || req.Checks == nil {
-			fail(w, http.StatusBadRequest, errors.New("name the setting: {\"check_after_edit\": …}"))
+		if err := api.ReadBody(r, &req); err != nil || req.Checks == nil {
+			api.Fail(w, http.StatusBadRequest, errors.New("name the setting: {\"check_after_edit\": …}"))
 			return
 		}
 		answer(w, d.agents().SetChecks(*req.Checks))
@@ -45,7 +46,7 @@ func (d *Daemon) mountAgents(mux *http.ServeMux) {
 		mux.HandleFunc("POST /api/agents/{tool}/"+verb, func(w http.ResponseWriter, r *http.Request) {
 			t, ok := agents.ToolByID(r.PathValue("tool"))
 			if !ok {
-				fail(w, http.StatusNotFound, errors.New("kalka connects claude and copilot"))
+				api.Fail(w, http.StatusNotFound, errors.New("kalka connects claude and copilot"))
 				return
 			}
 			answer(w, do(d.agents(), t))

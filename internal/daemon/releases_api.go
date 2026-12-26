@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 
+	"github.com/golbinski/kalka/internal/api"
 	"github.com/golbinski/kalka/internal/core"
 )
 
@@ -16,16 +17,16 @@ func (d *Daemon) mountReleases(mux *http.ServeMux) {
 			Note string         `json:"note"`
 			As   core.PublishAs `json:"as"`
 		}
-		if err := readBody(r, &q); err != nil {
-			fail(w, http.StatusBadRequest, err)
+		if err := api.ReadBody(r, &q); err != nil {
+			api.Fail(w, http.StatusBadRequest, err)
 			return
 		}
 		res, err := d.PublishAs(q.Path, q.Team, q.Note, q.As)
 		if err != nil {
-			fail(w, http.StatusBadRequest, err)
+			api.Fail(w, http.StatusBadRequest, err)
 			return
 		}
-		writeJSON(w, http.StatusOK, res)
+		api.WriteJSON(w, http.StatusOK, res)
 	})
 	mux.HandleFunc("POST /api/release", func(w http.ResponseWriter, r *http.Request) {
 		var q struct {
@@ -34,8 +35,8 @@ func (d *Daemon) mountReleases(mux *http.ServeMux) {
 			Incorporates []string `json:"incorporates"`
 			TakeOver     bool     `json:"take_over"` // a team owner becomes the owner first (7.4)
 		}
-		if err := readBody(r, &q); err != nil {
-			fail(w, http.StatusBadRequest, err)
+		if err := api.ReadBody(r, &q); err != nil {
+			api.Fail(w, http.StatusBadRequest, err)
 			return
 		}
 		release := d.Release
@@ -44,10 +45,10 @@ func (d *Daemon) mountReleases(mux *http.ServeMux) {
 		}
 		res, err := release(q.Path, q.Note, q.Incorporates)
 		if err != nil {
-			fail(w, http.StatusBadRequest, err)
+			api.Fail(w, http.StatusBadRequest, err)
 			return
 		}
-		writeJSON(w, http.StatusOK, res)
+		api.WriteJSON(w, http.StatusOK, res)
 	})
 	// Approval (spec 6.18): releases unreleased edits, then appends the
 	// approved entry; a team owner takes the document over first (7.4).
@@ -58,8 +59,8 @@ func (d *Daemon) mountReleases(mux *http.ServeMux) {
 			Incorporates []string `json:"incorporates"`
 			TakeOver     bool     `json:"take_over"`
 		}
-		if err := readBody(r, &q); err != nil {
-			fail(w, http.StatusBadRequest, err)
+		if err := api.ReadBody(r, &q); err != nil {
+			api.Fail(w, http.StatusBadRequest, err)
 			return
 		}
 		approve := d.Approve
@@ -68,18 +69,18 @@ func (d *Daemon) mountReleases(mux *http.ServeMux) {
 		}
 		res, err := approve(q.Path, q.Note, q.Incorporates)
 		if err != nil {
-			fail(w, http.StatusBadRequest, err)
+			api.Fail(w, http.StatusBadRequest, err)
 			return
 		}
-		writeJSON(w, http.StatusOK, res)
+		api.WriteJSON(w, http.StatusOK, res)
 	})
 	mux.HandleFunc("POST /api/delete", func(w http.ResponseWriter, r *http.Request) {
 		var q struct {
 			Path     string `json:"path"`
 			TakeOver bool   `json:"take_over"`
 		}
-		if err := readBody(r, &q); err != nil {
-			fail(w, http.StatusBadRequest, err)
+		if err := api.ReadBody(r, &q); err != nil {
+			api.Fail(w, http.StatusBadRequest, err)
 			return
 		}
 		del := d.Delete
@@ -87,10 +88,10 @@ func (d *Daemon) mountReleases(mux *http.ServeMux) {
 			del = d.TakeOverDelete
 		}
 		if err := del(q.Path); err != nil {
-			fail(w, http.StatusBadRequest, err)
+			api.Fail(w, http.StatusBadRequest, err)
 			return
 		}
-		writeJSON(w, http.StatusOK, struct{}{})
+		api.WriteJSON(w, http.StatusOK, struct{}{})
 	})
 	mux.HandleFunc("POST /api/archive", func(w http.ResponseWriter, r *http.Request) {
 		var q struct {
@@ -98,8 +99,8 @@ func (d *Daemon) mountReleases(mux *http.ServeMux) {
 			Archived bool   `json:"archived"`
 			TakeOver bool   `json:"take_over"` // a team owner becomes the owner first (7.4)
 		}
-		if err := readBody(r, &q); err != nil {
-			fail(w, http.StatusBadRequest, err)
+		if err := api.ReadBody(r, &q); err != nil {
+			api.Fail(w, http.StatusBadRequest, err)
 			return
 		}
 		archive := d.Archive
@@ -107,10 +108,10 @@ func (d *Daemon) mountReleases(mux *http.ServeMux) {
 			archive = d.TakeOverArchive
 		}
 		if err := archive(q.Path, q.Archived); err != nil {
-			fail(w, http.StatusBadRequest, err)
+			api.Fail(w, http.StatusBadRequest, err)
 			return
 		}
-		writeJSON(w, http.StatusOK, map[string]bool{"archived": q.Archived})
+		api.WriteJSON(w, http.StatusOK, map[string]bool{"archived": q.Archived})
 	})
 }
 
@@ -123,8 +124,8 @@ func (d *Daemon) mountMeta(mux *http.ServeMux) {
 			Undo bool   `json:"undo"`
 			core.Meta
 		}
-		if err := readBody(r, &q); err != nil {
-			fail(w, http.StatusBadRequest, err)
+		if err := api.ReadBody(r, &q); err != nil {
+			api.Fail(w, http.StatusBadRequest, err)
 			return
 		}
 		var res core.MetaResult
@@ -135,10 +136,10 @@ func (d *Daemon) mountMeta(mux *http.ServeMux) {
 			res, err = d.SetMeta(q.Path, q.Meta)
 		}
 		if err != nil {
-			fail(w, http.StatusBadRequest, err)
+			api.Fail(w, http.StatusBadRequest, err)
 			return
 		}
-		writeJSON(w, http.StatusOK, res)
+		api.WriteJSON(w, http.StatusOK, res)
 	})
 	mux.HandleFunc("POST /api/track", func(w http.ResponseWriter, r *http.Request) {
 		var q struct {
@@ -147,16 +148,16 @@ func (d *Daemon) mountMeta(mux *http.ServeMux) {
 			Name    string   `json:"name"`
 			Parents []string `json:"parents"`
 		}
-		if err := readBody(r, &q); err != nil {
-			fail(w, http.StatusBadRequest, err)
+		if err := api.ReadBody(r, &q); err != nil {
+			api.Fail(w, http.StatusBadRequest, err)
 			return
 		}
 		res, err := d.Track(q.Path, q.Kind, q.Name, q.Parents)
 		if err != nil {
-			fail(w, http.StatusBadRequest, err)
+			api.Fail(w, http.StatusBadRequest, err)
 			return
 		}
-		writeJSON(w, http.StatusOK, res)
+		api.WriteJSON(w, http.StatusOK, res)
 	})
 }
 

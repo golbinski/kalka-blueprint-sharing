@@ -70,7 +70,7 @@ jobs:
             echo "== GOOS=$os"
             GOOS=$os go vet ./...
           done
-          GOOS=js GOARCH=wasm go vet ./tools/site/wasm
+          GOOS=js GOARCH=wasm go vet ./tools/site/wasm ./tools/site/view
       - name: go vet, the Windows desktop shell (pure Go)
         run: GOOS=windows go vet -tags desktop ./cmd/kalka-desktop ./internal/desktop
       # Known vulnerabilities in the code kalka calls, the standard library's

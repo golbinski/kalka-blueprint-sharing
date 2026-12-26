@@ -5,19 +5,20 @@ import (
 	"net/http"
 	"net/url"
 
+	"github.com/golbinski/kalka/internal/api"
 	"github.com/golbinski/kalka/internal/core"
 )
 
 // mountJoins serves joining a team.
 func (d *Daemon) mountJoins(mux *http.ServeMux) {
-	mux.HandleFunc("GET /api/joins", func(w http.ResponseWriter, _ *http.Request) { writeJSON(w, http.StatusOK, d.Joins()) })
+	mux.HandleFunc("GET /api/joins", func(w http.ResponseWriter, _ *http.Request) { api.WriteJSON(w, http.StatusOK, d.Joins()) })
 	mux.HandleFunc("POST /api/joins/preview", d.teamCall(func(_ *http.Request, q TeamRequest) (any, error) { return d.JoinPreview(q.Token) }))
 	mux.HandleFunc("DELETE /api/joins/{id}", func(w http.ResponseWriter, r *http.Request) {
 		if err := d.ForgetJoin(r.PathValue("id")); err != nil {
-			fail(w, http.StatusBadRequest, err)
+			api.Fail(w, http.StatusBadRequest, err)
 			return
 		}
-		writeJSON(w, http.StatusOK, map[string]bool{"forgotten": true})
+		api.WriteJSON(w, http.StatusOK, map[string]bool{"forgotten": true})
 	})
 	mux.HandleFunc("POST /api/joins", d.teamCall(func(r *http.Request, q TeamRequest) (any, error) { return d.Join(r.Context(), q.Token) }))
 }

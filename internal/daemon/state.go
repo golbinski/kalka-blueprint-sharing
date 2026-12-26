@@ -12,6 +12,7 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
+	"github.com/golbinski/kalka/internal/api"
 	"github.com/golbinski/kalka/internal/autostart"
 	"github.com/golbinski/kalka/internal/core"
 	"github.com/golbinski/kalka/internal/fsutil"
@@ -215,30 +216,30 @@ func (d *Daemon) Apply(in Settings) (Settings, error) {
 
 func (d *Daemon) apiSettings(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodGet {
-		writeJSON(w, http.StatusOK, d.Settings())
+		api.WriteJSON(w, http.StatusOK, d.Settings())
 		return
 	}
 	var in Settings
-	if err := readBody(r, &in); err != nil {
-		fail(w, http.StatusBadRequest, err)
+	if err := api.ReadBody(r, &in); err != nil {
+		api.Fail(w, http.StatusBadRequest, err)
 		return
 	}
 	out, err := d.Apply(in)
 	if err != nil {
-		fail(w, http.StatusBadRequest, err)
+		api.Fail(w, http.StatusBadRequest, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, out)
+	api.WriteJSON(w, http.StatusOK, out)
 }
 
 func (d *Daemon) apiPause(paused bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, _ *http.Request) {
 		out, err := d.Apply(Settings{Paused: &paused})
 		if err != nil {
-			fail(w, http.StatusInternalServerError, err)
+			api.Fail(w, http.StatusInternalServerError, err)
 			return
 		}
-		writeJSON(w, http.StatusOK, out)
+		api.WriteJSON(w, http.StatusOK, out)
 	}
 }
 

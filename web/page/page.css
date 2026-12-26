@@ -1,0 +1,27 @@
+/* What only the page in the browser has: its start and its messages. */
+.viewer-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+}
+.viewer .brand-big {
+  color: var(--text);
+  text-decoration: none;
+}
+.viewer-form label {
+  display: block;
+  margin-bottom: 6px;
+  font-weight: 500;
+}
+.viewer-form .row {
+  display: flex;
+  gap: 8px;
+}
+.viewer-form input {
+  flex: 1;
+  min-width: 0;
+}
+.viewer h2 {
+  margin-top: 32px;
+}

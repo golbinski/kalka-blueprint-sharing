@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 
+	"github.com/golbinski/kalka/internal/api"
 	"github.com/golbinski/kalka/internal/core"
 )
 
@@ -16,46 +17,46 @@ func (d *Daemon) mountAdoption(mux *http.ServeMux) {
 			Text      string `json:"text"`
 			Blueprint string `json:"blueprint"`
 		}
-		if err := readBody(r, &q); err != nil {
-			fail(w, http.StatusBadRequest, err)
+		if err := api.ReadBody(r, &q); err != nil {
+			api.Fail(w, http.StatusBadRequest, err)
 			return
 		}
 		if q.Blueprint != "" {
 			lines, err := d.ProposeFrom(q.Blueprint)
 			if err != nil {
-				fail(w, http.StatusBadRequest, err)
+				api.Fail(w, http.StatusBadRequest, err)
 				return
 			}
-			writeJSON(w, http.StatusOK, map[string]any{"proposed": lines})
+			api.WriteJSON(w, http.StatusOK, map[string]any{"proposed": lines})
 			return
 		}
 		path, err := d.ResolveDomain(q.Domain)
 		if err != nil {
-			fail(w, http.StatusBadRequest, err)
+			api.Fail(w, http.StatusBadRequest, err)
 			return
 		}
 		res, err := d.Propose(path, q.Text)
 		if err != nil {
-			fail(w, http.StatusBadRequest, err)
+			api.Fail(w, http.StatusBadRequest, err)
 			return
 		}
-		writeJSON(w, http.StatusOK, res)
+		api.WriteJSON(w, http.StatusOK, res)
 	})
-	mux.HandleFunc("GET /api/adopt/sources", getCall(http.StatusBadRequest, func(r *http.Request) (any, error) { return d.AdoptSources(r.URL.Query().Get("path")) }))
+	mux.HandleFunc("GET /api/adopt/sources", api.Get(http.StatusBadRequest, func(r *http.Request) (any, error) { return d.AdoptSources(r.URL.Query().Get("path")) }))
 	mux.HandleFunc("POST /api/adopt", func(w http.ResponseWriter, r *http.Request) {
 		var q struct {
 			core.AdoptRequest
 			Domain string `json:"domain"`
 			From   string `json:"from"`
 		}
-		if err := readBody(r, &q); err != nil {
-			fail(w, http.StatusBadRequest, err)
+		if err := api.ReadBody(r, &q); err != nil {
+			api.Fail(w, http.StatusBadRequest, err)
 			return
 		}
 		if q.Path == "" {
 			path, err := d.ResolveDomain(q.Domain)
 			if err != nil {
-				fail(w, http.StatusBadRequest, err)
+				api.Fail(w, http.StatusBadRequest, err)
 				return
 			}
 			q.Path = path
@@ -68,23 +69,23 @@ func (d *Daemon) mountAdoption(mux *http.ServeMux) {
 			res, err = d.Adopt(q.AdoptRequest)
 		}
 		if err != nil {
-			fail(w, http.StatusBadRequest, err)
+			api.Fail(w, http.StatusBadRequest, err)
 			return
 		}
-		writeJSON(w, http.StatusOK, res)
+		api.WriteJSON(w, http.StatusOK, res)
 	})
 	mux.HandleFunc("POST /api/found", func(w http.ResponseWriter, r *http.Request) {
 		var q core.FoundRequest
-		if err := readBody(r, &q); err != nil {
-			fail(w, http.StatusBadRequest, err)
+		if err := api.ReadBody(r, &q); err != nil {
+			api.Fail(w, http.StatusBadRequest, err)
 			return
 		}
 		res, err := d.Found(q)
 		if err != nil {
-			fail(w, http.StatusBadRequest, err)
+			api.Fail(w, http.StatusBadRequest, err)
 			return
 		}
-		writeJSON(w, http.StatusOK, res)
+		api.WriteJSON(w, http.StatusOK, res)
 	})
 }
 

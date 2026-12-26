@@ -197,6 +197,8 @@ export function Blueprints({
   }
   // A project folder (spec 14.1) has no approval, versions or publishing.
   const project = status.project
+  // The files of a folder on GitHub are as old as their download.
+  const undated = !!project?.source
   const personal = scope === PERSONAL && !project
   const notShared = new Map((team?.not_shared ?? []).map((n) => [n.rel, n.reason]))
   const where = project ? project.name : personal ? 'Personal' : (team?.name ?? scope)
@@ -273,7 +275,7 @@ export function Blueprints({
   const by = usable(choice, issues?.caps, personal || !!project)
   const lv = levels(issues?.issues ?? {})
   const groups = groupRows(sorted, by, issues?.issues ?? {}, lv[by.level - 1]?.label)
-  const cols = personal ? 5 : project ? 2 : 4
+  const cols = personal ? 5 : undated ? 1 : project ? 2 : 4
   return (
     <div className="page">
       <h1>Blueprints · {where}</h1>
@@ -314,7 +316,7 @@ export function Blueprints({
               <th>Blueprint</th>
               {!project && <th>Owner</th>}
               {!project && <th>Version</th>}
-              <th>Last activity</th>
+              {!undated && <th>Last activity</th>}
               {personal && <th />}
             </tr>
           </thead>
@@ -326,7 +328,7 @@ export function Blueprints({
                     <tr key={'g:' + g.key} className={'group-row ' + g.kind}>
                       <th colSpan={cols} scope="colgroup">
                         {g.url ? (
-                          <a href={g.url} target="_blank" rel="noreferrer">
+                          <a href={g.url} target="_blank" rel="noopener noreferrer">
                             {g.label}
                           </a>
                         ) : (
@@ -362,7 +364,7 @@ export function Blueprints({
                     </td>
                     {!project && <td title={b.owner}>{!b.owner ? <span className="muted">—</span> : mine(b) ? 'you' : shortName(b.owner)}</td>}
                     {!project && <td>{b.version ? `v${b.version}` : <span className="muted">{personal ? 'not shared' : '—'}</span>}</td>}
-                    <td title={b.activity ?? b.modified}>{ago(b.activity ?? b.modified)}</td>
+                    {!undated && <td title={b.activity ?? b.modified}>{ago(b.activity ?? b.modified)}</td>}
                     {personal && (
                       <td>
                         {!broken && (
@@ -410,7 +412,7 @@ export function OpenFolder({ rel = '', label = 'Open folder' }: { rel?: string; 
 
 // PreBacklog is Seeds (spec 6.11): every seed in the scope, with its
 // owner, where it was split off from and its last activity.
-export function PreBacklog({ scope, list, reload }: { scope: string; list: BlueprintInfo[]; reload: () => void }) {
+export function PreBacklog({ scope, list, reload, undated }: { undated?: boolean; scope: string; list: BlueprintInfo[]; reload: () => void }) {
   const [rows, setRows] = useState<SeedRow[] | null>(null)
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState('')
@@ -474,7 +476,7 @@ export function PreBacklog({ scope, list, reload }: { scope: string; list: Bluep
                 <th>Seed</th>
                 <th>Owner</th>
                 <th>Split off from</th>
-                <th>Last activity</th>
+                {!undated && <th>Last activity</th>}
                 <th />
               </tr>
             </thead>
@@ -496,7 +498,7 @@ export function PreBacklog({ scope, list, reload }: { scope: string; list: Bluep
                       '—'
                     )}
                   </td>
-                  <td title={r.active}>{ago(r.active)}</td>
+                  {!undated && <td title={r.active}>{ago(r.active)}</td>}
                   <td>
                     {r.mine && (
                       <button type="button" className="link" {...act('seed.promote')} disabled={busy === r.rel} onClick={() => promote(r.rel)}>

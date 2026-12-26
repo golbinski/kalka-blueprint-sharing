@@ -23,7 +23,7 @@ export function IssueChip({ issue }: { issue: IssueView }) {
   return (
     <span className="issue-chip" title={[m?.title, why, asOf].filter(Boolean).join(' · ') || issue.issue}>
       {m?.url ? (
-        <a href={m.url} target="_blank" rel="noreferrer" aria-label={`Issue ${issue.payload}${m.title ? ': ' + m.title : ''}`}>
+        <a href={m.url} target="_blank" rel="noopener noreferrer" aria-label={`Issue ${issue.payload}${m.title ? ': ' + m.title : ''}`}>
           {label}
         </a>
       ) : (
@@ -48,7 +48,7 @@ export function IssueParents({ issue }: { issue: IssueView }) {
       {[...ps].reverse().map((p) => (
         <li key={p.issue} title={[p.type, p.title].filter(Boolean).join(': ')}>
           {p.url ? (
-            <a href={p.url} target="_blank" rel="noreferrer">
+            <a href={p.url} target="_blank" rel="noopener noreferrer">
               {p.issue}
             </a>
           ) : (
@@ -162,7 +162,7 @@ function ExportDialog({ doc, onClose, reload }: { doc: Doc; onClose: () => void;
             Version {done.version} is on {done.issue}
             {done.updated ? ', replacing the earlier export' : ''}.{' '}
             {done.url && (
-              <a href={done.url} target="_blank" rel="noreferrer">
+              <a href={done.url} target="_blank" rel="noopener noreferrer">
                 Open the issue
               </a>
             )}

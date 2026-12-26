@@ -3840,3 +3840,27 @@ ul.goal-claimants {
 .switcher-head {
   padding: 4px 8px 0;
 }
+
+@media (max-width: 700px) {
+  header.top {
+    padding-top: 10px;
+    row-gap: 0;
+  }
+  .banner {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+  /* The page scrolls, so that the drawing and a step's panel have room. */
+  .graph-page {
+    min-height: 720px;
+  }
+  .gpanel.trace-side {
+    max-height: 70%;
+  }
+}
+
+/* Where a project folder was read from (Viewer.tsx). */
+.source {
+  margin-top: 4px;
+  overflow-wrap: anywhere;
+}

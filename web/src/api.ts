@@ -27,6 +27,22 @@ export interface Project {
   dir: string
   /** The kalka the project was opened from, for the way back. */
   home?: string
+  /** Where the folder was read from, when that is GitHub. */
+  source?: ProjectSource
+}
+
+/** A folder of a repository on GitHub. */
+export interface ProjectSource {
+  repo: string
+  path?: string
+  /** The full commit the files were read at. */
+  commit: string
+  /** The folder at that commit, on GitHub. */
+  url: string
+  /** The files that were left out, each with the reason. */
+  left?: string[]
+  /** GitHub did not list all of the folder. */
+  truncated?: boolean
 }
 
 /** A project folder the switcher remembers. */
@@ -571,6 +587,8 @@ export interface RefView {
   scheme?: string
   payload?: string
   plugin?: string
+  /** kalka reads it itself; plugin then says where. */
+  direct?: boolean
   pending?: boolean
   ok: boolean
   error?: string
@@ -1053,30 +1071,69 @@ export class ApiError extends Error {
   }
 }
 
-async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
-  let r: Response
-  try {
-    r = await fetch(path, {
+/** Backend is where the page sends its requests, and what tells it that
+ * something changed. */
+export interface Backend {
+  /** body is JSON. A backend that cannot be reached throws. */
+  send: (method: string, path: string, body?: string) => Promise<{ status: number; text: string }>
+  /** Calls on with each event's type and its data as JSON, and onState when
+   * the connection opens or is lost. The result ends it. */
+  events: (on: (type: string, data: string) => void, onState: (open: boolean) => void) => () => void
+}
+
+const busTypes = ['folder', 'status', 'refs', 'issues', 'plugins', 'teams', 'waiting', 'notice', 'settings'] as const
+export type BusType = (typeof busTypes)[number]
+
+// The kalka that served the page.
+const served: Backend = {
+  send: async (method, path, body) => {
+    const r = await fetch(path, {
       method,
       credentials: 'same-origin',
       headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body,
     })
+    return { status: r.status, text: (await r.text()) || (r.ok ? '' : r.statusText) }
+  },
+  // EventSource reconnects by itself after a restart of the daemon.
+  events: (on, onState) => {
+    const es = new EventSource('/api/events')
+    for (const t of busTypes) es.addEventListener(t, (ev) => on(t, (ev as MessageEvent).data))
+    es.onopen = () => onState(true)
+    es.onerror = () => onState(false)
+    return () => es.close()
+  },
+}
+
+let backend = served
+
+/** setBackend is for the page that has kalka in it (web/page). */
+export function setBackend(b: Backend) {
+  backend = b
+}
+
+async function ask(method: string, path: string, body?: unknown): Promise<string> {
+  let r: { status: number; text: string }
+  try {
+    r = await backend.send(method, path, body === undefined ? undefined : JSON.stringify(body))
   } catch {
     throw new ApiError('kalka is not reachable. Is it still running?', 0, 'down')
   }
-  const text = await r.text()
-  let data: unknown
+  if (r.status >= 200 && r.status < 300) return r.text
+  const e = parsed(r.text) as { error?: string; kind?: string; fields?: Record<string, string> } | undefined
+  throw new ApiError(e?.error ?? r.text, r.status, e?.kind, e?.fields)
+}
+
+function parsed(text: string): unknown {
   try {
-    data = text ? JSON.parse(text) : undefined
+    return text ? JSON.parse(text) : undefined
   } catch {
-    data = undefined
+    return undefined
   }
-  if (!r.ok) {
-    const e = data as { error?: string; kind?: string; fields?: Record<string, string> } | undefined
-    throw new ApiError(e?.error ?? (text || r.statusText), r.status, e?.kind, e?.fields)
-  }
-  return data as T
+}
+
+async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+  return parsed(await ask(method, path, body)) as T
 }
 
 const enc = encodeURIComponent
@@ -1293,11 +1350,7 @@ export const api = {
   disconnectAgent: (id: string) => call<Agents>('POST', `/api/agents/${enc(id)}/disconnect`),
   checkAfterEdit: (on: boolean) => call<Agents>('PUT', '/api/agents', { check_after_edit: on }),
   /** The agent guide as text (spec 6.13). */
-  agentGuide: async () => {
-    const r = await fetch(guideURL, { credentials: 'same-origin' })
-    if (!r.ok) throw new ApiError(r.statusText, r.status)
-    return r.text()
-  },
+  agentGuide: () => ask('GET', guideURL),
   status: () => call<Status>('GET', '/api/status'),
   setRendezvous: (rendezvous: string, force = false) => call<Status>('POST', '/api/rendezvous', { rendezvous, force }),
   setup: (c: { email: string; rendezvous: string; folder: string }) => call<{ saved: boolean }>('POST', '/api/setup', c),
@@ -1308,27 +1361,12 @@ export const api = {
     call<{ id: string }>('POST', '/api/entries', e),
 }
 
-export type BusType = 'folder' | 'status' | 'refs' | 'issues' | 'plugins' | 'teams' | 'waiting' | 'notice' | 'settings'
-
-// events subscribes to the daemon's live updates. EventSource reconnects
-// by itself after a restart of the daemon.
+/** events subscribes to live updates. */
 export function events(on: (type: BusType, data: unknown) => void, onState?: (open: boolean) => void): () => void {
-  const es = new EventSource('/api/events')
-  const types: BusType[] = ['folder', 'status', 'refs', 'issues', 'plugins', 'teams', 'waiting', 'notice', 'settings']
-  for (const t of types) {
-    es.addEventListener(t, (ev) => {
-      let data: unknown
-      try {
-        data = JSON.parse((ev as MessageEvent).data)
-      } catch {
-        data = undefined
-      }
-      on(t, data)
-    })
-  }
-  es.onopen = () => onState?.(true)
-  es.onerror = () => onState?.(false)
-  return () => es.close()
+  return backend.events(
+    (t, data) => on(t as BusType, parsed(data)),
+    (open) => onState?.(open),
+  )
 }
 
 // Plugins (spec 10.2, 10.6): what is installed, and each plugin's state

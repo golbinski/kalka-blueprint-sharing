@@ -20,6 +20,7 @@ import (
 	bp "github.com/golbinski/kalka/internal/blueprint"
 	"github.com/golbinski/kalka/internal/config"
 	"github.com/golbinski/kalka/internal/merge"
+	"github.com/golbinski/kalka/internal/rtc"
 	"github.com/golbinski/kalka/internal/syncproto"
 	"github.com/golbinski/kalka/internal/teamlog"
 	"github.com/golbinski/kalka/internal/transport"
@@ -108,7 +109,7 @@ func (n *offNode) start(t *testing.T, now func() time.Time) {
 	if err := os.MkdirAll(folder, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	d, err := New(Options{Config: &config.Config{Email: n.email, Rendezvous: "http://127.0.0.1:1", Folder: folder, UIPort: 1},
+	d, err := New(Options{Network: &rtc.Network{}, Config: &config.Config{Email: n.email, Rendezvous: "http://127.0.0.1:1", Folder: folder, UIPort: 1},
 		ConfigDir: filepath.Join(n.root, "config"), Now: now, Log: n.log, Paused: true, manualReplication: true})
 	if err != nil {
 		t.Fatal(err)

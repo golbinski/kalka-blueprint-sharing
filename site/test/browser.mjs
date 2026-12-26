@@ -7,6 +7,7 @@ import { readFile, readdir } from 'node:fs/promises'
 import { extname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
+import { view } from './view.mjs'
 
 const dist = fileURLToPath(new URL('../dist/', import.meta.url))
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.wasm': 'application/wasm' }
@@ -124,6 +125,8 @@ try {
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 360, p)
     }
   })
+
+  await view({ browser, at, test, trouble })
 
   await test('nothing is asked of another host, and nothing fails', async () => {
     assert.deepEqual(asked.filter((u) => !u.startsWith(origin + '/') && !/^(data|blob):/.test(u)), [])

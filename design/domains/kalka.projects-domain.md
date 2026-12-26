@@ -6,9 +6,9 @@ kalka_parent: kalka
 
 # Project folders
 
-Documents kept with the code, usually a folder in a repository, which the repository shares and pull requests review. kalka only reads them: the same checks, glossary, plan graph and traces as for a team, with none of a team's identity, sync, comments or approvals. Specification 14.1 describes it in full.
+Documents kept with the code, usually a folder in a repository on this machine or on GitHub, which the repository shares and pull requests review. kalka only reads them: the same checks, glossary, plan graph and traces as for a team, with none of a team's identity, sync, comments or approvals. Specification 14.1 describes it in full.
 
-This folder is one: `kalka view design` shows it.
+This folder is one: `kalka view design` shows it. A folder on GitHub can be read without a clone, with `kalka view <address>` or in kalka view in the browser, where kalka itself runs in the page.
 
 ## Glossary
 
@@ -21,6 +21,8 @@ term pull request: The repository's review of a change, where a project folder's
   form pull requests
   alias PR
   alias PRs
+
+term source: The repository, path and commit a project folder on GitHub was read from
 
 term reader: The role of every document of a project folder: read here, never written
 ```
@@ -40,6 +42,18 @@ invariant no-identity: Reading a project folder needs no email, key or team, and
 
 invariant history-is-git: kalka keeps no versions of a project folder's documents; the repository's history is theirs, and a version someone wrote by hand is only read
   why two version histories of one file drift apart the first time someone forgets to bump one
+
+invariant only-checked-parts: An address kalka asks for is built only from an owner, a name, a ref and a path that were checked first
+  why whoever wrote the link, or the document, chose them
+
+invariant one-commit: The files of a folder on GitHub are all read at one commit, and the page names it
+  why plans of two moments, or a link that shows something else tomorrow, mislead whoever judges them
+
+invariant left-out-is-named: Files left out of a folder on GitHub, because it holds too many or one is too large, are named to the reader
+  why a plan that is missing without a word looks as if it did not exist
+
+invariant asks-only-github: The page in the browser asks nobody but GitHub, and sends nothing it reads to anyone
+  why people open plans of their own work with it
 
 invariant kalka-documents-only: A project folder lists only kalka's documents: a file with a kalka key or a typed block
   why a repository's README and changelog are not plans

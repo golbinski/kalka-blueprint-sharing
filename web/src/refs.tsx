@@ -16,7 +16,7 @@ export function RefBox({ info: r, raw }: { info?: RefView; raw: string }) {
           <span className="mono">{raw}</span>
         </div>
         <div className="refbox-foot">
-          <span className="muted">{r?.pending ? `Resolving with ${r.plugin}…` : `Not resolved: ${r?.error ?? 'no result'}`}</span>
+          <span className="muted">{r?.pending ? (r.direct ? `Reading from ${r.plugin}…` : `Resolving with ${r.plugin}…`) : `Not resolved: ${r?.error ?? 'no result'}`}</span>
         </div>
       </div>
     )
@@ -58,7 +58,7 @@ export function RefBox({ info: r, raw }: { info?: RefView; raw: string }) {
           </a>
         )}
       </div>
-      {r.plugin && <div className="refbox-by muted small">Resolved on your machine by {r.plugin}</div>}
+      {r.plugin && <div className="refbox-by muted small">{r.direct ? `Read from ${r.plugin}` : `Resolved on your machine by ${r.plugin}`}</div>}
     </div>
   )
 }

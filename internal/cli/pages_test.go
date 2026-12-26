@@ -18,7 +18,7 @@ var reads = []string{"check", "context", "graph", "what-if", "invariants"}
 // What the pages of Start and Guide say kalka prints is what it prints. A
 // page's examples are files of one folder, named by the paragraph above
 // them; a diff block changes the last one named, and a console block runs
-// its commands there.
+// its commands there. A page about the samples has a copy of them.
 func TestPagesPrintWhatTheySay(t *testing.T) {
 	t.Setenv("KALKA_CONFIG_DIR", t.TempDir())
 	root, err := filepath.Abs("../..")
@@ -34,6 +34,11 @@ func TestPagesPrintWhatTheySay(t *testing.T) {
 		}
 		t.Run(p.File, func(t *testing.T) {
 			t.Chdir(t.TempDir())
+			if strings.Contains(string(raw), "samples/") {
+				if err := os.CopyFS("samples", os.DirFS(filepath.Join(root, "samples"))); err != nil {
+					t.Fatal(err)
+				}
+			}
 			at := func(b site.Block) string { return fmt.Sprintf("%s:%d", p.File, b.First+1) }
 			last, code, printed := "", 0, ""
 			live := map[string]string{} // what kalka says of each example, by where it is

@@ -51,6 +51,8 @@ var Sections = []Section{
 			{"Check plans in CI", "docs/guide/ci.md", "guide/ci"},
 			{"Work with an agent", "docs/agents.md", "guide/agents"},
 			{"Describe an existing system", "docs/guide/existing-system.md", "guide/existing-system"},
+			{"Learn from real projects", "docs/guide/samples.md", "guide/samples"},
+			{"Show a plan to somebody", "docs/guide/share.md", "guide/share"},
 			{"Share terms and invariants", "docs/guide/domains.md", "guide/domains"},
 		}},
 		{"As a team", []Page{

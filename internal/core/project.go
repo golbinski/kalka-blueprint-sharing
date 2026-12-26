@@ -12,6 +12,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"path/filepath"
+	"slices"
 	"sync"
 
 	"github.com/golbinski/kalka/internal/config"
@@ -34,6 +35,23 @@ type Project struct {
 	// Home, when set, is the address of the kalka the project was opened
 	// from, for the page's way back.
 	Home string `json:"home,omitempty"`
+	// Source, when set, is where the folder was read from.
+	Source *ProjectSource `json:"source,omitempty"`
+}
+
+// ProjectSource is a folder of a repository on GitHub.
+type ProjectSource struct {
+	// Repo is owner/name, Path the folder in it, "" for its root.
+	Repo string `json:"repo"`
+	Path string `json:"path,omitempty"`
+	// Commit is the full commit the files were read at.
+	Commit string `json:"commit"`
+	// URL is the folder at that commit, on GitHub.
+	URL string `json:"url"`
+	// Left are the files that were left out, each with the reason;
+	// Truncated says that GitHub did not list them all.
+	Left      []string `json:"left,omitempty"`
+	Truncated bool     `json:"truncated,omitempty"`
 }
 
 // ErrReadOnly refuses an action in a project folder.
@@ -72,6 +90,18 @@ func (d *Node) SetProjectHome(url string) {
 		d.project.Home = url
 	}
 }
+
+// SetProjectSource records where the project was read from. The folder is
+// then a copy whose place says nothing to the reader.
+func (d *Node) SetProjectSource(s ProjectSource) {
+	if d.project != nil {
+		d.project.Source = &s
+	}
+}
+
+// HasDocuments reports whether the project folder holds a document of
+// kalka's.
+func (d *Node) HasDocuments() bool { return slices.ContainsFunc(d.Store.List(), kalkaDocument) }
 
 // RunProject watches the project folder and forwards its changes to the
 // page until ctx ends. It makes no connection.

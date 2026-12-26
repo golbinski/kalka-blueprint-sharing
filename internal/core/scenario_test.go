@@ -19,6 +19,7 @@ import (
 	bp "github.com/golbinski/kalka/internal/blueprint"
 	"github.com/golbinski/kalka/internal/config"
 	"github.com/golbinski/kalka/internal/rendezvous"
+	"github.com/golbinski/kalka/internal/rtc"
 )
 
 type world struct {
@@ -74,7 +75,7 @@ func (n *node) start() {
 	t.Helper()
 	d, err := New(Options{
 		Config:    &config.Config{Email: n.email, Rendezvous: n.w.url, Folder: n.folder, UIPort: 1},
-		ConfigDir: n.cfgDir, Now: n.w.now, Loopback: true,
+		ConfigDir: n.cfgDir, Now: n.w.now, Loopback: true, Network: &rtc.Network{},
 		manualReplication: !n.autoRepl, Log: testLog(n.email),
 	})
 	if err != nil {

@@ -15,12 +15,16 @@ const module = "github.com/golbinski/kalka/"
 
 // TestCoreImports keeps the core free of front ends (spec 4): the core
 // itself serves no HTTP, and nothing it reaches in this module may pull in
-// the UI, popups, the daemon, the CLI or the desktop shell.
+// the UI, popups, the daemon, the CLI or the desktop shell. Nor may it, or
+// the answers to the page built on it (package api), need what only a
+// running daemon has: peers, locks, updates. Both run in a browser too.
 func TestCoreImports(t *testing.T) {
 	banned := []string{
 		module + "internal/ui", module + "internal/notify", module + "internal/daemon",
 		module + "internal/cli", module + "internal/desktop", module + "internal/autostart",
 		"github.com/wailsapp/",
+		module + "internal/rtc", "github.com/pion/", "github.com/coder/websocket",
+		module + "internal/lockfile", module + "internal/update", module + "internal/doctor",
 	}
 	direct := imports(t, ".")
 	for _, p := range direct {
@@ -29,7 +33,7 @@ func TestCoreImports(t *testing.T) {
 		}
 	}
 	seen := map[string]string{} // package -> who imported it
-	queue := []string{module + "internal/core"}
+	queue := []string{module + "internal/core", module + "internal/api"}
 	for len(queue) > 0 {
 		pkg := queue[0]
 		queue = queue[1:]

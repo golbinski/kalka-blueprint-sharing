@@ -42,16 +42,16 @@ lane code
 
 step C1: List, open and forget project folders over the local API
   realizes B1
-  ref gh:internal/daemon/project.go#L179-L207
+  ref gh:internal/daemon/project.go#L200-L228
   next C2
 step C2: Serve each folder once, on a loopback port with the daemon's token
   realizes B2
-  ref gh:internal/daemon/project.go#L114-L150
+  ref gh:internal/daemon/project.go#L135-L171
   guards parent#own-cookie
   next C3
 step C3: Name the token cookie after the port
   realizes B2
-  ref gh:internal/daemon/api.go#L30-L33
+  ref gh:internal/daemon/api.go#L29-L32
   guards parent#own-cookie
   next C4
 step C4: Show the project bar with the way back, and the rows in the switcher

@@ -17,7 +17,7 @@ Taken from the `peer` 1.0.2 source (1.1.0-rc.2 behaves the same):
   `expire_timeout` (5 s) plus up to one 1 s sweep.
 - A client silent for `alive_timeout` (90 s) is dropped.
 
-kalka's client (`internal/peerjs`) is about 200 lines on
+kalka's client (`internal/rtc`) is about 200 lines on
 `coder/websocket`. It does not use `peerjs-go`, whose last release builds
 on `pion/webrtc` v3 and implements the browser data protocol kalka does
 not need.
@@ -41,7 +41,7 @@ client passing kalka's own tests also passes the cloud.
 the live cloud:
 
 ```sh
-KALKA_CLOUD_TEST=1 go test ./internal/peerjs/ -run Cloud
+KALKA_CLOUD_TEST=1 go test ./internal/rtc/ -run Cloud
 ```
 
 The Go WebSocket handshake is accepted by the cloud.

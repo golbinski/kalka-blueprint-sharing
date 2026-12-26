@@ -3,8 +3,8 @@ package daemon
 import (
 	"context"
 	"crypto/subtle"
-	"encoding/json"
 	"errors"
+	"github.com/golbinski/kalka/internal/api"
 	"github.com/golbinski/kalka/internal/core"
 	"io/fs"
 	"net"
@@ -12,7 +12,6 @@ import (
 	"os"
 	"path"
 	"path/filepath"
-	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -56,9 +55,6 @@ type gate struct {
 	port  func() string
 	// noUI serves the API only (`kalka daemon --no-ui`).
 	noUI bool
-	// readOnly refuses every request that would change something: a
-	// project folder's page (spec 14.1).
-	readOnly bool
 }
 
 // fetchSiteOK checks Sec-Fetch-Site, which browsers send and a page cannot
@@ -99,7 +95,7 @@ func (g gate) allowedOrigin(origin string) bool {
 // Mermaid frame's opaque origin loads them as cross-site. The token link
 // is not checked for Sec-Fetch-Site: opened from a mail or chat page it is
 // cross-site, and a page that does not know the token gains nothing.
-func (g gate) wrap(api http.Handler) http.Handler {
+func (g gate) wrap(routes http.Handler) http.Handler {
 	static := staticHandler()
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
@@ -144,7 +140,7 @@ func (g gate) wrap(api http.Handler) http.Handler {
 			return
 		}
 		if !fetchSiteOK(r) {
-			writeJSON(w, http.StatusForbidden, APIError{Error: "cross-site request refused", Kind: "origin"})
+			api.WriteJSON(w, http.StatusForbidden, api.Problem{Error: "cross-site request refused", Kind: "origin"})
 			return
 		}
 		auth := r.Header.Get("Authorization")
@@ -160,14 +156,10 @@ func (g gate) wrap(api http.Handler) http.Handler {
 				return
 			}
 		default:
-			writeJSON(w, http.StatusForbidden, APIError{Error: "missing or wrong token: open the UI with the link `kalka open` prints", Kind: "token"})
+			api.WriteJSON(w, http.StatusForbidden, api.Problem{Error: "missing or wrong token: open the UI with the link `kalka open` prints", Kind: "token"})
 			return
 		}
-		if g.readOnly && r.Method != http.MethodGet && r.Method != http.MethodHead && !slices.Contains(readOnlyOK, r.URL.Path) {
-			fail(w, http.StatusForbidden, core.ErrReadOnly)
-			return
-		}
-		api.ServeHTTP(w, r)
+		routes.ServeHTTP(w, r)
 	})
 }
 
@@ -199,43 +191,6 @@ func staticHandler() http.Handler {
 	})
 }
 
-// serveEvents streams bus events as server-sent events. A page counts as
-// a connected UI; a desktop shell's control stream (?shell=1) counts as an
-// attached shell instead, which then presents notices.
-func serveEvents(b *core.Bus, w http.ResponseWriter, r *http.Request) {
-	fl, ok := w.(http.Flusher)
-	if !ok {
-		http.Error(w, "streaming unsupported", http.StatusInternalServerError)
-		return
-	}
-	w.Header().Set("Content-Type", "text/event-stream")
-	subscribe := b.Subscribe
-	if r.URL.Query().Get("shell") == "1" {
-		subscribe = b.SubscribeShell
-	}
-	ch, cancel := subscribe()
-	defer cancel()
-	_, _ = w.Write([]byte(": hello\n\n"))
-	fl.Flush()
-	t := time.NewTicker(25 * time.Second)
-	defer t.Stop()
-	for {
-		select {
-		case <-r.Context().Done():
-			return
-		case <-t.C:
-			_, _ = w.Write([]byte(": ping\n\n"))
-		case e := <-ch:
-			data, err := json.Marshal(e.Data)
-			if err != nil {
-				continue
-			}
-			_, _ = w.Write([]byte("event: " + e.Type + "\ndata: " + string(data) + "\n\n"))
-		}
-		fl.Flush()
-	}
-}
-
 // PickFolder, if set, shows the system's folder dialog for POST
 // /api/pick-folder (pickfolder.Pick in the real binary; nil in tests).
 var PickFolder func(ctx context.Context, start string) (string, error)
@@ -246,19 +201,19 @@ func apiPickFolder(w http.ResponseWriter, r *http.Request) {
 	var q struct {
 		Start string `json:"start"`
 	}
-	_ = readBody(r, &q)
+	_ = api.ReadBody(r, &q)
 	if PickFolder == nil {
-		fail(w, http.StatusNotImplemented, errors.New("this kalka cannot show a folder dialog; type the path"))
+		api.Fail(w, http.StatusNotImplemented, errors.New("this kalka cannot show a folder dialog; type the path"))
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Minute)
 	defer cancel()
 	dir, err := PickFolder(ctx, q.Start)
 	if err != nil {
-		fail(w, http.StatusInternalServerError, err)
+		api.Fail(w, http.StatusInternalServerError, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]string{"folder": dir})
+	api.WriteJSON(w, http.StatusOK, map[string]string{"folder": dir})
 }
 
 // SetupDefaults are suggested values for the setup form.
@@ -276,20 +231,20 @@ func SetupHandler(token string, port func() string, done chan<- *config.Config) 
 	var once sync.Once
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/status", func(w http.ResponseWriter, _ *http.Request) {
-		writeJSON(w, http.StatusOK, map[string]any{"setup": true, "defaults": defaults})
+		api.WriteJSON(w, http.StatusOK, map[string]any{"setup": true, "defaults": defaults})
 	})
 	mux.HandleFunc("POST /api/setup", func(w http.ResponseWriter, r *http.Request) {
 		var c config.Config
-		if err := readBody(r, &c); err != nil {
-			fail(w, http.StatusBadRequest, err)
+		if err := api.ReadBody(r, &c); err != nil {
+			api.Fail(w, http.StatusBadRequest, err)
 			return
 		}
 		cfg := &config.Config{Email: strings.TrimSpace(c.Email), Rendezvous: strings.TrimSpace(c.Rendezvous), Folder: strings.TrimSpace(c.Folder)}
 		if err := SaveSetup(cfg); err != nil {
-			fail(w, http.StatusBadRequest, err)
+			api.Fail(w, http.StatusBadRequest, err)
 			return
 		}
-		writeJSON(w, http.StatusOK, map[string]bool{"saved": true})
+		api.WriteJSON(w, http.StatusOK, map[string]bool{"saved": true})
 		once.Do(func() { done <- cfg })
 	})
 	mux.HandleFunc("POST /api/pick-folder", apiPickFolder)
@@ -297,19 +252,19 @@ func SetupHandler(token string, port func() string, done chan<- *config.Config) 
 	// rendezvous from the token (spec 11.1).
 	mux.HandleFunc("POST /api/joins/preview", func(w http.ResponseWriter, r *http.Request) {
 		var q TeamRequest
-		if err := readBody(r, &q); err != nil {
-			fail(w, http.StatusBadRequest, err)
+		if err := api.ReadBody(r, &q); err != nil {
+			api.Fail(w, http.StatusBadRequest, err)
 			return
 		}
 		p, err := core.PreviewInvite(q.Token)
 		if err != nil {
-			fail(w, http.StatusBadRequest, err)
+			api.Fail(w, http.StatusBadRequest, err)
 			return
 		}
-		writeJSON(w, http.StatusOK, p)
+		api.WriteJSON(w, http.StatusOK, p)
 	})
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) {
-		fail(w, http.StatusServiceUnavailable, errors.New("kalka is not set up yet"))
+		api.Fail(w, http.StatusServiceUnavailable, errors.New("kalka is not set up yet"))
 	})
 	return gate{token: token, port: port}.wrap(mux)
 }

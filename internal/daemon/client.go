@@ -15,6 +15,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/golbinski/kalka/internal/api"
 	"github.com/golbinski/kalka/internal/core"
 	"github.com/golbinski/kalka/internal/name"
 	"github.com/golbinski/kalka/internal/plugin"
@@ -70,10 +71,10 @@ func (c *Client) do(ctx context.Context, method, path string, body, out any) err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		var e APIError
+		var e api.Problem
 		raw, _ := io.ReadAll(resp.Body)
 		if json.Unmarshal(raw, &e) == nil && e.Error != "" {
-			return &RemoteError{APIError: e}
+			return &RemoteError{Problem: e}
 		}
 		return fmt.Errorf("%s: %s", resp.Status, bytes.TrimSpace(raw))
 	}
@@ -84,9 +85,9 @@ func (c *Client) do(ctx context.Context, method, path string, body, out any) err
 }
 
 // RemoteError is an error reported by the daemon.
-type RemoteError struct{ APIError }
+type RemoteError struct{ api.Problem }
 
-func (e *RemoteError) Error() string { return e.APIError.Error }
+func (e *RemoteError) Error() string { return e.Problem.Error }
 
 // Status fetches /api/status.
 func (c *Client) Status(ctx context.Context) (core.Status, error) {

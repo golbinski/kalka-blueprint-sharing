@@ -34,10 +34,12 @@ import { DocBar, DocRail, SectionsNav } from './DocNav'
 import type { DocView } from './rail'
 import { activeSection } from './section'
 import { scopeHref, useRoute } from './util'
+import { About, Source, type Viewer } from './Viewer'
 
 type Toast = { id: number; text: string; href: string }
 
-export function App() {
+/** App is kalka's page. viewer is set where kalka itself runs in the browser. */
+export function App({ viewer }: { viewer?: Viewer }) {
   const route = useRoute()
   const [status, setStatus] = useState<Status | null>(null)
   const [fatal, setFatal] = useState<ApiError | null>(null)
@@ -323,6 +325,7 @@ export function App() {
               Settings
             </a>
           )}
+          {viewer && <About {...viewer} />}
         </header>
         {inDoc && doc && <DocBar doc={doc} scope={scope} view={route.view as DocView} traceIndex={route.view === 'trace' ? route.index : 0} reload={loadDoc} />}
       </div>
@@ -331,6 +334,7 @@ export function App() {
         {project && (
           <div className="banner notice">
             A project folder, read only: kalka shows what its documents say and checks them. Change them in the repository and review them in pull requests.
+            {project.source && <Source source={project.source} viewer={viewer} />}
           </div>
         )}
         {status.notice && <div className="banner notice">{status.notice}</div>}
@@ -418,7 +422,7 @@ export function App() {
           </div>
         )}
         {route.view === 'list' && scope && <Blueprints list={list} status={status} scope={scope} team={team} reload={loadList} issues={issues} />}
-        {route.view === 'seeds' && scope && <PreBacklog scope={scope} list={list} reload={loadList} />}
+        {route.view === 'seeds' && scope && <PreBacklog scope={scope} list={list} reload={loadList} undated={!!project?.source} />}
         {project && (route.view === 'team' || route.view === 'needs' || route.view === 'settings' || route.view === 'join') && (
           <div className="page">
             <div className="empty">

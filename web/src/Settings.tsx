@@ -362,7 +362,7 @@ function UpdatesSection({ s, busy, change, tick }: { s: Settings; busy: boolean;
   const notes = u.notes_url && (
     <>
       {" "}
-      <a href={u.notes_url} target="_blank" rel="noreferrer">
+      <a href={u.notes_url} target="_blank" rel="noopener noreferrer">
         Release notes
       </a>
     </>

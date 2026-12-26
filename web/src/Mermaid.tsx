@@ -35,5 +35,5 @@ export function Mermaid({ source }: { source: string }) {
       </div>
     )
   }
-  return <iframe key={source} ref={frame} className="mermaid-frame" sandbox="allow-scripts" src="/mermaid/frame.html" title="Diagram" style={{ height }} />
+  return <iframe key={source} ref={frame} className="mermaid-frame" sandbox="allow-scripts" src={import.meta.env.BASE_URL + 'mermaid/frame.html'} title="Diagram" style={{ height }} />
 }

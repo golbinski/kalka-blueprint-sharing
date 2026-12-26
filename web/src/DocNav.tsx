@@ -334,7 +334,7 @@ export function DocRail({
                       ? [
                           <li key={'g:' + g.key} className={'doc-rail-group ' + g.kind}>
                             {g.url ? (
-                              <a href={g.url} target="_blank" rel="noreferrer" title={g.title}>
+                              <a href={g.url} target="_blank" rel="noopener noreferrer" title={g.title}>
                                 {g.label}
                               </a>
                             ) : (

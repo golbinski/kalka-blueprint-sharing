@@ -15,6 +15,9 @@ const Repo = "https://github.com/golbinski/kalka"
 // Base is the path the site is served below.
 const Base = "/kalka/"
 
+// Address is the site as the documents name it.
+const Address = "https://golbinski.github.io" + Base
+
 // Example is a live example of the site, as its page holds it.
 type Example struct {
 	ID     string   `json:"id"`

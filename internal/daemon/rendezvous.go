@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/golbinski/kalka/internal/api"
 	"github.com/golbinski/kalka/internal/config"
 	"github.com/golbinski/kalka/internal/core"
 	"github.com/golbinski/kalka/internal/doctor"
@@ -43,22 +44,22 @@ func CheckRendezvous(ctx context.Context, server string, force bool) (string, er
 // it saves config.yaml, then moves the node.
 func (d *Daemon) apiRendezvous(w http.ResponseWriter, r *http.Request) {
 	var q RendezvousRequest
-	if err := readBody(r, &q); err != nil {
-		fail(w, http.StatusBadRequest, err)
+	if err := api.ReadBody(r, &q); err != nil {
+		api.Fail(w, http.StatusBadRequest, err)
 		return
 	}
 	server, err := CheckRendezvous(r.Context(), q.Rendezvous, true)
 	if err != nil {
-		fail(w, http.StatusBadRequest, err)
+		api.Fail(w, http.StatusBadRequest, err)
 		return
 	}
 	if peerjs.SameServer(server, d.State().Rendezvous) {
-		writeJSON(w, http.StatusOK, d.State())
+		api.WriteJSON(w, http.StatusOK, d.State())
 		return
 	}
 	if !q.Force {
 		if _, err := CheckRendezvous(r.Context(), server, false); err != nil {
-			fail(w, http.StatusConflict, err)
+			api.Fail(w, http.StatusConflict, err)
 			return
 		}
 	}
@@ -73,12 +74,12 @@ func (d *Daemon) apiRendezvous(w http.ResponseWriter, r *http.Request) {
 	}
 	d.mu.Unlock()
 	if err != nil {
-		fail(w, http.StatusInternalServerError, err)
+		api.Fail(w, http.StatusInternalServerError, err)
 		return
 	}
 	if err := d.SetRendezvous(server); err != nil {
-		fail(w, http.StatusBadRequest, err)
+		api.Fail(w, http.StatusBadRequest, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, d.State())
+	api.WriteJSON(w, http.StatusOK, d.State())
 }

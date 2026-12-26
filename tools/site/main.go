@@ -7,6 +7,7 @@
 package main
 
 import (
+	"bytes"
 	"compress/gzip"
 	"encoding/json"
 	"flag"
@@ -89,7 +90,10 @@ func write(ref string) error {
 	if err := styles(); err != nil {
 		return err
 	}
-	return checker()
+	if err := checker(); err != nil {
+		return err
+	}
+	return viewer(version)
 }
 
 // styles makes the examples' styles from the app's: its colours, which a
@@ -111,10 +115,35 @@ func styles() error {
 	return put(filepath.Join("site", "public", "example.css"), []byte(inside))
 }
 
-// checker builds the WebAssembly program of the live examples, packed
-// here so that no server has to do it.
+// checker builds the WebAssembly program of the live examples.
 func checker() error {
-	dir := filepath.Join("site", "public", "checker")
+	return program("./tools/site/wasm", filepath.Join("site", "public", "checker"), "checker.wasm.gz", "", 0)
+}
+
+// viewLimit is the most that kalka's program may weigh for the page that
+// shows a folder on GitHub, packed. A visitor waits for it, and a package
+// that the page does not need (peers, updates, TLS) shows here first.
+const viewLimit = 3_600_000
+
+// viewer builds the page that is kalka view in the browser, and its
+// program.
+func viewer(version string) error {
+	if version == "" {
+		version = "dev"
+	}
+	cmd := exec.Command("npm", "run", "page")
+	cmd.Dir = "web"
+	cmd.Env = append(os.Environ(), "VITE_KALKA_VERSION="+version)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		return fmt.Errorf("the page of kalka view: %w\n%s", err, out)
+	}
+	return program("./tools/site/view", filepath.Join("site", "public", "view"), "kalka.wasm.gz", version, viewLimit)
+}
+
+// program compiles a package to WebAssembly into dir, packed here so that
+// no server has to do it, with the part of Go that runs it beside it. A
+// limit other than 0 is the most bytes it may have.
+func program(pkg, dir, name, version string, limit int) error {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
@@ -123,22 +152,18 @@ func checker() error {
 		return err
 	}
 	defer os.RemoveAll(tmp)
-	bin := filepath.Join(tmp, "checker.wasm")
-	cmd := exec.Command("go", "build", "-trimpath", "-ldflags=-s -w", "-o", bin, "./tools/site/wasm")
+	bin := filepath.Join(tmp, "program.wasm")
+	cmd := exec.Command("go", "build", "-trimpath", "-ldflags=-s -w -X main.version="+version, "-o", bin, pkg)
 	cmd.Env = append(os.Environ(), "GOOS=js", "GOARCH=wasm")
 	if out, err := cmd.CombinedOutput(); err != nil {
-		return fmt.Errorf("the checker: %w\n%s", err, out)
+		return fmt.Errorf("%s: %w\n%s", pkg, err, out)
 	}
 	raw, err := os.ReadFile(bin)
 	if err != nil {
 		return err
 	}
-	f, err := os.Create(filepath.Join(dir, "checker.wasm.gz"))
-	if err != nil {
-		return err
-	}
-	defer f.Close()
-	gz, err := gzip.NewWriterLevel(f, gzip.BestCompression)
+	var packed bytes.Buffer
+	gz, err := gzip.NewWriterLevel(&packed, gzip.BestCompression)
 	if err != nil {
 		return err
 	}
@@ -146,6 +171,13 @@ func checker() error {
 		return err
 	}
 	if err := gz.Close(); err != nil {
+		return err
+	}
+	fmt.Printf("%s: %d bytes packed\n", name, packed.Len())
+	if limit > 0 && packed.Len() > limit {
+		return fmt.Errorf("%s has %d bytes packed, more than the %d allowed: go list -deps %s shows what came in", name, packed.Len(), limit, pkg)
+	}
+	if err := put(filepath.Join(dir, name), packed.Bytes()); err != nil {
 		return err
 	}
 	root, err := exec.Command("go", "env", "GOROOT").Output()

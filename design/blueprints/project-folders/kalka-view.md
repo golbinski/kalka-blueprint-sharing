@@ -8,7 +8,7 @@ base_sha: df86ce2a2d59c9d24b0124adde8bd11d60840d7c
 
 ## Scope
 
-The `kalka view [<folder>]` command, the read-only node it opens and the page it serves. Opening a project from the app is `open-from-app.md`.
+The `kalka view [<folder>]` command, the read-only node it opens and the page it serves. Opening a project from the app is `open-from-app.md`; one on GitHub is `read-from-github.md`.
 
 ## Goals
 
@@ -47,26 +47,26 @@ lane code
 
 step C1: Serve the folder on its own, or through the daemon when one answers
   realizes B1
-  ref gh:internal/cli/view.go#L21-L98
+  ref gh:internal/cli/view.go#L27-L78
   next C2
 step C2: Open a node with a key held in memory, no teams and no network
   realizes B2
-  ref gh:internal/core/project.go#L45-L63
+  ref gh:internal/core/project.go#L63-L82
   guards kalka.projects#no-identity
   next C3
 step C3: List only the files with a kalka key or a typed block
   realizes B2
-  ref gh:internal/core/scope.go#L211-L220
+  ref gh:internal/core/scope.go#L211-L225
   guards kalka.projects#kalka-documents-only
   next C4
 step C4: Keep no read marks, here or in the folder
   realizes B2
-  ref gh:internal/core/read.go#L75-L78
+  ref gh:internal/core/read.go#L98-L101
   guards kalka.projects#reads-only
   next C5
 step C5: Refuse every request but a read and opening a link
   realizes B3
-  ref gh:internal/daemon/web.go#L166-L169
+  ref gh:internal/api/reads.go#L60-L70
   guards kalka.projects#writes-refused
 ```
 

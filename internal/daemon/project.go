@@ -19,6 +19,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/golbinski/kalka/internal/api"
 	"github.com/golbinski/kalka/internal/core"
 	"github.com/golbinski/kalka/internal/resolve"
 )
@@ -37,11 +38,17 @@ type ProjectOptions struct {
 	// Home is the address of the kalka the project was opened from, for
 	// the page's way back; empty for `kalka view`.
 	Home string
+	// Source, when set, is where the folder was read from.
+	Source *core.ProjectSource
 	// OpenExternal opens a link in the system browser.
 	OpenExternal func(url string) error
 	About        About
 	Log          io.Writer
 }
+
+// ErrNoPlans: a folder that was read from elsewhere holds no document of
+// kalka's.
+var ErrNoPlans = errors.New("there are no plans in the folder")
 
 // NewProject prepares the page over a project folder. It takes no lock:
 // any number of project pages run beside a daemon.
@@ -51,6 +58,12 @@ func NewProject(o ProjectOptions) (*Daemon, error) {
 		return nil, err
 	}
 	n.SetProjectHome(o.Home)
+	if o.Source != nil {
+		if !n.HasDocuments() {
+			return nil, ErrNoPlans
+		}
+		n.SetProjectSource(*o.Source)
+	}
 	token := o.Token
 	if token == "" {
 		tok := make([]byte, 32)
@@ -81,9 +94,16 @@ func (d *Daemon) ServeProject(ctx context.Context, ln net.Listener) error {
 	return err
 }
 
-// readOnlyOK are the requests a project page may still send: they change
-// nothing in the folder.
-var readOnlyOK = []string{"/api/open-external"}
+// projectRoutes are the requests of a project's page: the reads, and
+// opening a link in the system browser, which changes nothing here.
+func (d *Daemon) projectRoutes() *http.ServeMux {
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST "+openExternal, d.apiOpenExternal)
+	mux.Handle("/api/", api.ReadOnly(api.Reads{Node: d.Node, About: d.opts.About}))
+	return mux
+}
+
+const openExternal = "/api/open-external"
 
 // ProjectView is a project folder as the switcher lists it.
 type ProjectView struct {
@@ -179,30 +199,30 @@ func (d *Daemon) rememberProject(dir string) {
 
 func (d *Daemon) mountProjects(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/projects", func(w http.ResponseWriter, _ *http.Request) {
-		writeJSON(w, http.StatusOK, d.Projects())
+		api.WriteJSON(w, http.StatusOK, d.Projects())
 	})
 	mux.HandleFunc("POST /api/projects", func(w http.ResponseWriter, r *http.Request) {
 		var req struct {
 			Dir    string `json:"dir"`
 			Forget bool   `json:"forget,omitempty"`
 		}
-		if err := readBody(r, &req); err != nil || req.Dir == "" {
-			fail(w, http.StatusBadRequest, errors.New("name the folder: {\"dir\": …}"))
+		if err := api.ReadBody(r, &req); err != nil || req.Dir == "" {
+			api.Fail(w, http.StatusBadRequest, errors.New("name the folder: {\"dir\": …}"))
 			return
 		}
 		if req.Forget {
 			if err := d.ForgetProject(req.Dir); err != nil {
-				fail(w, http.StatusInternalServerError, err)
+				api.Fail(w, http.StatusInternalServerError, err)
 				return
 			}
-			writeJSON(w, http.StatusOK, d.Projects())
+			api.WriteJSON(w, http.StatusOK, d.Projects())
 			return
 		}
 		url, err := d.OpenProject(req.Dir)
 		if err != nil {
-			fail(w, http.StatusBadRequest, err)
+			api.Fail(w, http.StatusBadRequest, err)
 			return
 		}
-		writeJSON(w, http.StatusOK, map[string]string{"url": url})
+		api.WriteJSON(w, http.StatusOK, map[string]string{"url": url})
 	})
 }

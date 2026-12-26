@@ -8,6 +8,9 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/golbinski/kalka/internal/ghcli"
+	"github.com/golbinski/kalka/internal/refs"
 )
 
 // fakeGH answers fixed endpoints and records what was asked.
@@ -17,7 +20,7 @@ type fakeGH struct {
 	resp  map[string]string // endpoint -> "status body"
 }
 
-func (f *fakeGH) get(endpoint, accept string) (int, []byte, error) {
+func (f *fakeGH) Get(endpoint, accept string) (int, []byte, error) {
 	f.mu.Lock()
 	f.calls = append(f.calls, endpoint)
 	f.mu.Unlock()
@@ -46,14 +49,14 @@ func newFake() *fakeGH {
 	}}
 }
 
-func call(t *testing.T, gh *fakeGH, fm map[string]any, payloads ...string) []result {
+func call(t *testing.T, gh *fakeGH, fm map[string]any, payloads ...string) []refs.Result {
 	t.Helper()
 	req := map[string]any{"protocol": 2, "op": "resolve", "context": map[string]any{"frontmatter": fm}}
-	var refs []map[string]string
+	var asked []map[string]string
 	for _, p := range payloads {
-		refs = append(refs, map[string]string{"ref": "gh:" + p, "payload": p})
+		asked = append(asked, map[string]string{"ref": "gh:" + p, "payload": p})
 	}
-	req["refs"] = refs
+	req["refs"] = asked
 	in, _ := json.Marshal(req)
 	var out, errb bytes.Buffer
 	if code := run(bytes.NewReader(in), &out, &errb, func(host string) api {
@@ -66,7 +69,7 @@ func call(t *testing.T, gh *fakeGH, fm map[string]any, payloads ...string) []res
 	}
 	var resp struct {
 		Protocol int
-		Results  []result
+		Results  []refs.Result
 	}
 	if err := json.Unmarshal(out.Bytes(), &resp); err != nil || resp.Protocol != 2 || len(resp.Results) != len(payloads) {
 		t.Fatalf("response %s %v", out.String(), err)
@@ -205,7 +208,7 @@ func TestNamedRepos(t *testing.T) {
 	if run(bytes.NewReader(in), &out, &errb, func(h string) api { hosts.Store(h, true); return gh }) != 0 {
 		t.Fatal(errb.String())
 	}
-	var resp struct{ Results []result }
+	var resp struct{ Results []refs.Result }
 	if err := json.Unmarshal(out.Bytes(), &resp); err != nil || len(resp.Results) != len(payloads) {
 		t.Fatalf("%s %v", out.String(), err)
 	}
@@ -260,18 +263,11 @@ func TestNamedRepos(t *testing.T) {
 	}
 }
 
-func TestDescribeAndSplit(t *testing.T) {
+func TestDescribe(t *testing.T) {
 	var out bytes.Buffer
 	if run(strings.NewReader(`{"protocol":2,"op":"describe"}`), &out, &bytes.Buffer{}, nil) != 0 || !strings.Contains(out.String(), `"schemes":["gh"]`) ||
 		!strings.Contains(out.String(), `"protocol":2`) || !strings.Contains(out.String(), `"capabilities":{"resolve":true,"settings":{}}`) {
 		t.Fatal(out.String())
-	}
-	st, body, ok := splitResponse([]byte("HTTP/2.0 404 Not Found\nX-A: b\r\n\r\n{\"message\":\"Not Found\"}"))
-	if !ok || st != 404 || string(body) != `{"message":"Not Found"}` {
-		t.Fatalf("%d %q %v", st, body, ok)
-	}
-	if _, _, ok := splitResponse([]byte("gh: not logged in")); ok {
-		t.Fatal("garbage parsed")
 	}
 }
 
@@ -284,11 +280,11 @@ func TestLiveGitHub(t *testing.T) {
 	req := `{"protocol":2,"op":"resolve","context":{"frontmatter":{"repo":"cli/cli","base_sha":"` + os.Getenv("KALKA_GH_SHA") + `"}},` +
 		`"refs":[{"ref":"gh:README.md#L1-L5","payload":"README.md#L1-L5"},{"ref":"gh:go.mod#L1-L3","payload":"go.mod#L1-L3"},{"ref":"gh:nope.txt","payload":"nope.txt"}]}`
 	var out, errb bytes.Buffer
-	if run(strings.NewReader(req), &out, &errb, func(h string) api { return ghCLI{host: h} }) != 0 {
+	if run(strings.NewReader(req), &out, &errb, func(h string) api { return ghcli.CLI{Host: h} }) != 0 {
 		t.Fatal(errb.String())
 	}
 	t.Log(out.String())
-	var resp struct{ Results []result }
+	var resp struct{ Results []refs.Result }
 	_ = json.Unmarshal(out.Bytes(), &resp)
 	if !resp.Results[0].OK || resp.Results[0].Snippet == nil || resp.Results[2].OK {
 		t.Fatalf("%+v", resp.Results)
@@ -296,18 +292,18 @@ func TestLiveGitHub(t *testing.T) {
 }
 
 func TestSettings(t *testing.T) {
-	defer func(p func(bool) int) { authProbe = p }(authProbe)
+	defer func(p func(bool) ghcli.State) { authProbe = p }(authProbe)
 	for _, c := range []struct {
-		probe int
+		probe ghcli.State
 		check bool
 		state string
 	}{
-		{ghLoggedIn, false, "ready"}, {ghLoggedIn, true, "ready"},
-		{ghLoggedOut, false, "needs-setup"}, {ghLoggedOut, true, "error"},
-		{ghMissing, false, "needs-setup"},
+		{ghcli.LoggedIn, false, "ready"}, {ghcli.LoggedIn, true, "ready"},
+		{ghcli.LoggedOut, false, "needs-setup"}, {ghcli.LoggedOut, true, "error"},
+		{ghcli.Missing, false, "needs-setup"},
 	} {
 		var asked *bool
-		authProbe = func(check bool) int { asked = &check; return c.probe }
+		authProbe = func(check bool) ghcli.State { asked = &check; return c.probe }
 		var out bytes.Buffer
 		req := fmt.Sprintf(`{"protocol":2,"op":"settings","check":%v}`, c.check)
 		if run(strings.NewReader(req), &out, &bytes.Buffer{}, nil) != 0 {

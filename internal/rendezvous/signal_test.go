@@ -14,6 +14,7 @@ import (
 
 	"github.com/golbinski/kalka/internal/peerid"
 	"github.com/golbinski/kalka/internal/peerjs"
+	"github.com/golbinski/kalka/internal/rtc"
 )
 
 func serve(t *testing.T, s *Server) peerjs.Server {
@@ -29,18 +30,18 @@ func serve(t *testing.T, s *Server) peerjs.Server {
 	return info
 }
 
-func dial(t *testing.T, info peerjs.Server, id string) (*peerjs.Client, error) {
+func dial(t *testing.T, info peerjs.Server, id string) (*rtc.Client, error) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	c, err := peerjs.Dial(ctx, info, id)
+	c, err := rtc.Dial(ctx, info, id)
 	if err == nil {
 		t.Cleanup(func() { c.Close() })
 	}
 	return c, err
 }
 
-func recv(c *peerjs.Client, d time.Duration) (peerjs.Message, bool) {
+func recv(c *rtc.Client, d time.Duration) (peerjs.Message, bool) {
 	select {
 	case m, ok := <-c.Messages():
 		return m, ok
@@ -172,7 +173,7 @@ func TestKeyIDProof(t *testing.T) {
 		if p != "" {
 			q = url.Values{peerid.ProofParam: {p}}
 		}
-		c, err := peerjs.DialQuery(ctx, info, id, q)
+		c, err := rtc.DialQuery(ctx, info, id, q)
 		if err == nil {
 			t.Cleanup(func() { c.Close() })
 		}

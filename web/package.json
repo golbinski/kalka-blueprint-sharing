@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
+    "page": "vite build -c vite.page.config.ts",
     "test": "vitest run"
   },
   "dependencies": {

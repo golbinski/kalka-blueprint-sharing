@@ -49,6 +49,17 @@ It fails unless the file was built by this repository's release workflow; with `
 
 The key's secret is held only as a secret of the repository's `release` environment, which only `v*` tags may use, and offline by the maintainer. A new key is announced here and built into kalka (`internal/update/minisign.go`) one release before releases are signed with it, so the updater of every supported version keeps verifying.
 
+## kalka view in the browser
+
+`https://golbinski.github.io/kalka/view/` shows documents written by strangers, so this is what it does:
+
+- **It loads** only its own files, built from the tag of a release with the rest of the site: the web UI, and kalka compiled to WebAssembly. It has no server, no analytics, and no script or font from elsewhere.
+- **It asks** `api.github.com` and `raw.githubusercontent.com`, as a visitor who is not signed in, and nobody else. A policy in the page (`Content-Security-Policy`) lets the browser refuse any other request. The parts of a link that name a repository, a ref and a path are checked before an address is made of them.
+- **It keeps** nothing it read: the files are in the memory of the tab. Your browser remembers how you set up the page, such as a folded list, and for documents with a `kalka_id` which of their notices you closed.
+- **A document runs nothing.** Raw HTML is shown as text, links that are no web addresses are not links, and diagrams are drawn in a sandboxed frame that cannot reach the page.
+
+`kalka view <address on GitHub>` asks GitHub through your `gh` login when you have one, and removes the files when it ends.
+
 ## Dependencies
 
 `govulncheck` runs on every push and fails the build on a known vulnerability in code kalka calls, the Go standard library's included. The GitHub Actions the workflows use are pinned to commits, and Dependabot proposes updates to them and to the Go and npm dependencies.

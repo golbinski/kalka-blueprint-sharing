@@ -53,6 +53,13 @@ func Follow(built fs.FS) ([]string, error) {
 				bad = append(bad, fmt.Sprintf("%s: %s: %v", from, h, err))
 				continue
 			}
+			if rest, ok := strings.CutPrefix(h, Address); ok {
+				// The documents name the site's pages in full, for GitHub.
+				if u, err = url.Parse(Base + rest); err != nil {
+					bad = append(bad, fmt.Sprintf("%s: %s: %v", from, h, err))
+					continue
+				}
+			}
 			if u.Scheme != "" || u.Host != "" {
 				continue
 			}
@@ -71,7 +78,7 @@ func Follow(built fs.FS) ([]string, error) {
 			}
 			if _, err := fs.Stat(built, to); err != nil {
 				bad = append(bad, fmt.Sprintf("%s: %s: there is no %s", from, h, to))
-			} else if ids[to] != nil && !ids[to][u.Fragment] {
+			} else if ids[to] != nil && !ids[to][u.Fragment] && !strings.HasPrefix(u.Fragment, "/") { // #/… is a page inside kalka view
 				bad = append(bad, fmt.Sprintf("%s: %s: %s has no #%s", from, h, to, u.Fragment))
 			}
 		}

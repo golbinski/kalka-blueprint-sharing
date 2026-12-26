@@ -12,6 +12,9 @@ starts, and the agent that does the work gets the context it needs.
 **[Read the guide](https://golbinski.github.io/kalka/)**: what kalka finds, your first
 plan in a few minutes, and every page with examples you can edit.
 
+**[See it on real code](https://golbinski.github.io/kalka/view/?repo=golbinski/kalka&path=samples/seastar)**:
+the plans of a real project, in your browser, with nothing to install.
+
 *Kalka* is Polish for tracing paper.
 
 > **Status:** pre-1.0. It runs on Windows, macOS and Linux. Until version 1
@@ -98,6 +101,7 @@ language as helps. Terms and invariants that several plans share live in
   travel end to end encrypted between your machines, and the comments stay
   in the file.
 
+[samples](samples/README.md) has plans of real projects to learn from.
 kalka's own domains and plans are in [design](design): try
 `kalka view design`.
 
@@ -301,9 +305,11 @@ as a draft, signs its checksums, attests its provenance and publishes it
 | `internal/resolve` | What the reader's plugins said about references and issues |
 | `internal/agents`, `skills` | The connection to Claude Code and Copilot CLI; the agent guide and the review skill |
 | `internal/update` | Updates from GitHub releases, verified against the signed checksums |
+| `internal/api` | What the page asks about documents: read only, no port and no network, so it runs in a browser too |
+| `internal/github`, `internal/ghref`, `internal/ghcli` | Reading a folder and lines of code from GitHub; what a `gh:` reference names; the `gh` program |
 | `internal/daemon`, `internal/cli` | The local HTTP API and the commands |
-| `internal/transport`, `internal/peerjs`, `internal/rendezvous` | WebRTC, signaling and the server side |
-| `web` | The web UI (React, TypeScript), served by the daemon |
+| `internal/transport`, `internal/rtc`, `internal/peerjs`, `internal/rendezvous` | The protocol between peers, the WebRTC that carries it, signaling and the server side |
+| `web` | The web UI (React, TypeScript), served by the daemon; `web/page` is kalka view in the browser, with `tools/site/view` as its Go side |
 | `docs/start`, `docs/guide`, `site` | The guide's pages; the documentation site around them (Starlight) |
 | `internal/site`, `tools/site` | The site's list of pages and its live examples; the program that writes its content from `docs` |
 | `tools/release`, `tools/sign`, `tools/winicon` | The reproducible release build; signing `SHA256SUMS` with the release key; the Windows icon resources of the desktop app |

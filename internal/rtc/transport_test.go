@@ -1,4 +1,4 @@
-package transport
+package rtc
 
 import (
 	"context"
@@ -20,6 +20,7 @@ import (
 	"github.com/golbinski/kalka/internal/peerid"
 	"github.com/golbinski/kalka/internal/peerjs"
 	"github.com/golbinski/kalka/internal/rendezvous"
+	"github.com/golbinski/kalka/internal/transport"
 )
 
 type harness struct {
@@ -42,8 +43,8 @@ func newHarness(t *testing.T, srv *rendezvous.Server) *harness {
 }
 
 type node struct {
-	id  Identity
-	sig *peerjs.Client
+	id  transport.Identity
+	sig *Client
 	ep  *Endpoint
 }
 
@@ -53,18 +54,18 @@ func (h *harness) node(t *testing.T, email string, opts Options) *node {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	id, proof := peerid.Proof(priv, time.Now())
-	sig, err := peerjs.DialQuery(ctx, h.info, id, url.Values{peerid.ProofParam: {proof}})
+	sig, err := DialQuery(ctx, h.info, id, url.Values{peerid.ProofParam: {proof}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	opts.Loopback = true
 	ep := NewEndpoint(sig, opts)
 	t.Cleanup(func() { ep.Close(); sig.Close() })
-	return &node{id: Identity{Email: email, Key: priv}, sig: sig, ep: ep}
+	return &node{id: transport.Identity{Email: email, Key: priv}, sig: sig, ep: ep}
 }
 
 // connect dials from a to b and runs the handshake on both sides.
-func connect(t *testing.T, a, b *node) (ca, cb *Conn, errA, errB error) {
+func connect(t *testing.T, a, b *node) (ca, cb *transport.Conn, errA, errB error) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
@@ -78,7 +79,7 @@ func connect(t *testing.T, a, b *node) (ca, cb *Conn, errA, errB error) {
 			return
 		}
 		cb = c
-		_, errB = Handshake(c, b.id, nil)
+		_, errB = transport.Handshake(c, b.id, nil)
 	}()
 	c, err := a.ep.Dial(ctx, b.sig.ID())
 	if err != nil {
@@ -87,7 +88,7 @@ func connect(t *testing.T, a, b *node) (ca, cb *Conn, errA, errB error) {
 		return nil, nil, err, errB
 	}
 	ca = c
-	_, errA = Handshake(c, a.id, nil)
+	_, errA = transport.Handshake(c, a.id, nil)
 	wg.Wait()
 	return
 }
@@ -135,8 +136,8 @@ func TestOfflinePeer(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	start := time.Now()
-	_, err := alice.ep.Dial(ctx, KeyPeerID(newKey().Public().(ed25519.PublicKey)))
-	if !errors.Is(err, ErrOffline) {
+	_, err := alice.ep.Dial(ctx, transport.KeyPeerID(newKey().Public().(ed25519.PublicKey)))
+	if !errors.Is(err, transport.ErrOffline) {
 		t.Fatalf("dial offline peer: %v", err)
 	}
 	if d := time.Since(start); d > 4*time.Second {
@@ -150,7 +151,7 @@ func TestIDTaken(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	_, proof := peerid.Proof(alice.id.Key, time.Now())
-	if _, err := peerjs.DialQuery(ctx, h.info, alice.sig.ID(), url.Values{peerid.ProofParam: {proof}}); !errors.Is(err, peerjs.ErrIDTaken) {
+	if _, err := DialQuery(ctx, h.info, alice.sig.ID(), url.Values{peerid.ProofParam: {proof}}); !errors.Is(err, peerjs.ErrIDTaken) {
 		t.Fatalf("second registration: %v", err)
 	}
 }
@@ -259,11 +260,11 @@ func (m *mitm) hijack(offer webrtc.SessionDescription) {
 			m.forge(peerjs.Candidate, m.a, m.b, m.idB, sigPayload{Candidate: &init})
 		}
 	})
-	dc, _ := toB.CreateDataChannel(Label, nil)
+	dc, _ := toB.CreateDataChannel(transport.Label, nil)
 	dc.OnOpen(func() { rw, _ := dc.DetachWithDeadline(); m.rwB <- rw })
 	off, _ := toB.CreateOffer(nil)
 	_ = toB.SetLocalDescription(off)
-	m.forge(peerjs.Offer, m.a, m.b, m.idB, sigPayload{SDP: &off, Label: Label})
+	m.forge(peerjs.Offer, m.a, m.b, m.idB, sigPayload{SDP: &off, Label: transport.Label})
 
 	a, b := <-m.rwA, <-m.rwB
 	pipe := func(dst, src rwd) {
@@ -321,7 +322,7 @@ func TestTURNOverTCPRelayOnly(t *testing.T) {
 	}
 	defer ca.Close()
 	defer cb.Close()
-	pair, err := ca.pc.SCTP().Transport().ICETransport().GetSelectedCandidatePair()
+	pair, err := alice.pair(t)
 	if err != nil || pair == nil || pair.Local.Typ != webrtc.ICECandidateTypeRelay {
 		t.Fatalf("selected pair is not relayed: %v %v", pair, err)
 	}
@@ -446,13 +447,13 @@ func TestProbe(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	t0 := time.Now()
-	if p := a.ep.Probe(ctx, b.sig.ID()); p != Online {
+	if p := a.ep.Probe(ctx, b.sig.ID()); p != transport.Online {
 		t.Fatalf("online peer: %s", p)
 	}
 	if d := time.Since(t0); d > 500*time.Millisecond {
 		t.Fatalf("online probe took %v", d)
 	}
-	if p := a.ep.Probe(ctx, KeyPeerID(newKey().Public().(ed25519.PublicKey))); p != Offline {
+	if p := a.ep.Probe(ctx, transport.KeyPeerID(newKey().Public().(ed25519.PublicKey))); p != transport.Offline {
 		t.Fatalf("absent peer: %s", p)
 	}
 	// The probe must not disturb a real connection afterwards.
@@ -493,7 +494,7 @@ func TestKalkaRendezvous(t *testing.T) {
 	}
 	defer ca.Close()
 	defer cb.Close()
-	pair, err := ca.pc.SCTP().Transport().ICETransport().GetSelectedCandidatePair()
+	pair, err := alice.pair(t)
 	if err != nil || pair == nil || pair.Local.Typ != webrtc.ICECandidateTypeRelay {
 		t.Fatalf("not relayed: %v %v", pair, err)
 	}
@@ -505,10 +506,10 @@ func TestKalkaRendezvous(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 	_, proof := peerid.Proof(alice.id.Key, time.Now())
-	if _, err := peerjs.DialQuery(ctx, info, alice.sig.ID(), url.Values{peerid.ProofParam: {proof}}); !errors.Is(err, peerjs.ErrIDTaken) {
+	if _, err := DialQuery(ctx, info, alice.sig.ID(), url.Values{peerid.ProofParam: {proof}}); !errors.Is(err, peerjs.ErrIDTaken) {
 		t.Fatalf("id taken: %v", err)
 	}
-	if _, err := alice.ep.Dial(ctx, KeyPeerID(newKey().Public().(ed25519.PublicKey))); !errors.Is(err, ErrOffline) {
+	if _, err := alice.ep.Dial(ctx, transport.KeyPeerID(newKey().Public().(ed25519.PublicKey))); !errors.Is(err, transport.ErrOffline) {
 		t.Fatalf("offline: %v", err)
 	}
 }
@@ -533,4 +534,18 @@ func turnPort(t *testing.T) int {
 	}
 	t.Fatal("no loopback port free for both TCP and UDP")
 	return 0
+}
+
+// pair is the candidate pair of the node's one connection.
+func (n *node) pair(t *testing.T) (*webrtc.ICECandidatePair, error) {
+	t.Helper()
+	n.ep.mu.Lock()
+	defer n.ep.mu.Unlock()
+	if len(n.ep.sessions) != 1 {
+		t.Fatalf("%d connections", len(n.ep.sessions))
+	}
+	for _, s := range n.ep.sessions {
+		return s.pc.SCTP().Transport().ICETransport().GetSelectedCandidatePair()
+	}
+	return nil, nil
 }

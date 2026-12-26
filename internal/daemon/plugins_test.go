@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/golbinski/kalka/internal/api"
 	"github.com/golbinski/kalka/internal/core"
 	"github.com/golbinski/kalka/internal/doctor"
 	"github.com/golbinski/kalka/internal/plugin"
@@ -209,7 +210,7 @@ func TestPluginSettingsAPI(t *testing.T) {
 		{"PUT", "/api/plugins/jira/settings", "{" + secret, 400, ""},
 	} {
 		r := raw(t, n, c.method, c.path, c.body)
-		var e APIError
+		var e api.Problem
 		_ = json.Unmarshal([]byte(r.body), &e)
 		if r.code != c.code || (c.kind != "" && e.Kind != c.kind) || strings.Contains(r.body, secret) {
 			t.Errorf("%s %s: %d %s", c.method, c.path, r.code, r.body)

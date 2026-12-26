@@ -230,7 +230,7 @@ function Hint({ hint }: { hint: NonNullable<PluginSettings["hint"]> }) {
       {hint.url && (
         <>
           {" "}
-          <a href={hint.url} target="_blank" rel="noreferrer">
+          <a href={hint.url} target="_blank" rel="noopener noreferrer">
             {hint.url}
           </a>
         </>

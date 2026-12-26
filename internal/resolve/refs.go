@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -27,8 +28,11 @@ type RefView struct {
 	Scheme  string `json:"scheme,omitempty"`
 	Payload string `json:"payload,omitempty"`
 	// Plugin names the executable that answered.
-	Plugin  string `json:"plugin,omitempty"`
-	Pending bool   `json:"pending,omitempty"`
+	Plugin string `json:"plugin,omitempty"`
+	// Direct says that kalka reads the reference itself, with no plugin;
+	// Plugin then names where.
+	Direct  bool `json:"direct,omitempty"`
+	Pending bool `json:"pending,omitempty"`
 	plugin.Result
 }
 
@@ -92,13 +96,14 @@ func (c *Refs) Lookup(doc *bp.Document, refs []string, done func()) map[string]R
 	out := map[string]RefView{}
 	h := fmHash(doc)
 	missing := map[string][]plugin.Ref{} // scheme -> refs to fetch
-	pluginName := map[string]string{}
+	_, direct := c.plugins.(Direct)
+	pluginName, reason := map[string]string{}, map[string]string{}
 	now := c.now()
 
 	c.mu.Lock()
 	for _, r := range refs {
 		scheme, payload, ok := bp.PluginRef(r)
-		v := RefView{Ref: r, Scheme: scheme, Payload: payload}
+		v := RefView{Ref: r, Scheme: scheme, Payload: payload, Direct: direct}
 		v.Result.Ref = r
 		switch {
 		case !ok:
@@ -115,13 +120,19 @@ func (c *Refs) Lookup(doc *bp.Document, refs []string, done func()) map[string]R
 			if !found {
 				// Finding is cheap and not cached: a plugin installed
 				// now is used on the next look.
-				if p, err := c.plugins.Find(scheme); err == nil {
+				p, err := c.plugins.Find(scheme)
+				if err == nil {
 					name = strings.TrimSuffix(strings.TrimSuffix(filepath.Base(p), ".exe"), ".cmd")
+				} else if errors.Is(err, ErrNotHere) {
+					reason[scheme] = err.Error()
 				}
 				pluginName[scheme] = name
 			}
 			if name == "" {
 				v.Error = fmt.Sprintf("no plugin installed for %s:", scheme)
+				if r := reason[scheme]; r != "" {
+					v.Error = r
+				}
 				break
 			}
 			v.Plugin, v.Pending, v.Error = name, true, "resolving…"
@@ -162,7 +173,7 @@ func (c *Refs) Lookup(doc *bp.Document, refs []string, done func()) map[string]R
 				}
 				_, payload, _ := bp.PluginRef(batch[i].Ref)
 				r.Ref = batch[i].Ref
-				c.entries[k] = refEntry{view: RefView{Ref: batch[i].Ref, Scheme: scheme, Payload: payload, Plugin: pluginName[scheme], Result: r}, until: at.Add(ttl)}
+				c.entries[k] = refEntry{view: RefView{Ref: batch[i].Ref, Scheme: scheme, Payload: payload, Plugin: pluginName[scheme], Direct: direct, Result: r}, until: at.Add(ttl)}
 			}
 			// Drop expired entries now and then.
 			for k, e := range c.entries {

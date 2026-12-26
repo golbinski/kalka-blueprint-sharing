@@ -1,4 +1,4 @@
-package transport
+package rtc
 
 import (
 	"context"
@@ -7,17 +7,7 @@ import (
 	"github.com/pion/webrtc/v4"
 
 	"github.com/golbinski/kalka/internal/peerjs"
-)
-
-// Presence is what a probe learned about a peer (spec 9.3).
-type Presence string
-
-const (
-	Online  Presence = "online"
-	Offline Presence = "offline"
-	// Unknown: the server neither reported the id absent nor did the peer
-	// answer before the probe gave up.
-	Unknown Presence = "unknown"
+	"github.com/golbinski/kalka/internal/transport"
 )
 
 const (
@@ -27,7 +17,7 @@ const (
 
 type probe struct {
 	peer   string
-	result chan Presence
+	result chan transport.Presence
 }
 
 // endOfCandidates is the payload of a probe: a well-formed CANDIDATE that
@@ -42,9 +32,9 @@ func endOfCandidates() *webrtc.ICECandidateInit {
 // a peer connection. A kalka peer answers at once; a server reports an
 // absent id with EXPIRE after its expire timeout (about 5 s for stock
 // peerjs-server, at once for the public cloud). Give ctx a deadline.
-func (e *Endpoint) Probe(ctx context.Context, dst string) Presence {
+func (e *Endpoint) Probe(ctx context.Context, dst string) transport.Presence {
 	id := probePrefix + newConnID()[3:]
-	pr := &probe{peer: dst, result: make(chan Presence, 1)}
+	pr := &probe{peer: dst, result: make(chan transport.Presence, 1)}
 	e.mu.Lock()
 	e.probes[id] = pr
 	e.mu.Unlock()
@@ -54,15 +44,15 @@ func (e *Endpoint) Probe(ctx context.Context, dst string) Presence {
 		e.mu.Unlock()
 	}()
 	if err := e.send(peerjs.Candidate, dst, sigPayload{Type: "data", ConnectionID: id, Candidate: endOfCandidates()}); err != nil {
-		return Unknown
+		return transport.Unknown
 	}
 	select {
 	case r := <-pr.result:
 		return r
 	case <-ctx.Done():
-		return Unknown
+		return transport.Unknown
 	case <-e.done:
-		return Unknown
+		return transport.Unknown
 	}
 }
 
@@ -83,7 +73,7 @@ func (e *Endpoint) onProbe(src, connID string) bool {
 		e.mu.Unlock()
 		if pr != nil && pr.peer == src {
 			select {
-			case pr.result <- Online:
+			case pr.result <- transport.Online:
 			default:
 			}
 		}

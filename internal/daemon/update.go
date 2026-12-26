@@ -16,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/golbinski/kalka/internal/api"
 	"github.com/golbinski/kalka/internal/core"
 	"github.com/golbinski/kalka/internal/update"
 )
@@ -318,21 +319,21 @@ func (d *Daemon) updateNotice(version string) {
 func (d *Daemon) mountUpdates(mux *http.ServeMux) {
 	need := func(w http.ResponseWriter) *updater {
 		if d.upd == nil {
-			fail(w, http.StatusNotImplemented, errors.New("this kalka does not check for updates"))
+			api.Fail(w, http.StatusNotImplemented, errors.New("this kalka does not check for updates"))
 		}
 		return d.upd
 	}
-	mux.HandleFunc("GET /api/update", func(w http.ResponseWriter, _ *http.Request) { writeJSON(w, http.StatusOK, d.UpdateStatus()) })
+	mux.HandleFunc("GET /api/update", func(w http.ResponseWriter, _ *http.Request) { api.WriteJSON(w, http.StatusOK, d.UpdateStatus()) })
 	mux.HandleFunc("POST /api/update/check", func(w http.ResponseWriter, r *http.Request) {
 		u := need(w)
 		if u == nil {
 			return
 		}
 		if err := u.check(r.Context()); err != nil {
-			fail(w, http.StatusBadGateway, err)
+			api.Fail(w, http.StatusBadGateway, err)
 			return
 		}
-		writeJSON(w, http.StatusOK, u.status())
+		api.WriteJSON(w, http.StatusOK, u.status())
 	})
 	mux.HandleFunc("POST /api/update/install", func(w http.ResponseWriter, r *http.Request) {
 		u := need(w)
@@ -340,9 +341,9 @@ func (d *Daemon) mountUpdates(mux *http.ServeMux) {
 			return
 		}
 		if err := u.install(r.Context()); err != nil {
-			fail(w, http.StatusConflict, err)
+			api.Fail(w, http.StatusConflict, err)
 			return
 		}
-		writeJSON(w, http.StatusOK, map[string]bool{"restarting": true})
+		api.WriteJSON(w, http.StatusOK, map[string]bool{"restarting": true})
 	})
 }

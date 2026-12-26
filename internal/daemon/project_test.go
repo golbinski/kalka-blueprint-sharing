@@ -10,10 +10,10 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"slices"
 	"strings"
 	"testing"
 
+	"github.com/golbinski/kalka/internal/api"
 	"github.com/golbinski/kalka/internal/core"
 	"github.com/golbinski/kalka/internal/store"
 )
@@ -139,7 +139,7 @@ func TestProjectFolder(t *testing.T) {
 	if call("GET", "/api/doc?path=area-plan.md", "", &on); len(on.DomainRefs) != 1 || !on.DomainRefs[0].Held {
 		t.Errorf("a team-less domain is not found for the pin: %+v", on.DomainRefs)
 	}
-	var e APIError
+	var e api.Problem
 	if code := call("POST", "/api/entries", `{"path":"holds-on-return.md","anchor":"","body":"x"}`, &e); code != http.StatusForbidden || e.Kind != core.KindReadOnly {
 		t.Fatalf("comment: %d %+v", code, e)
 	}
@@ -153,10 +153,10 @@ func TestProjectFolder(t *testing.T) {
 	}
 	for _, r := range routes {
 		method, path, _ := strings.Cut(r, " ")
-		if slices.Contains(readOnlyOK, path) {
+		if path == openExternal {
 			continue
 		}
-		var e APIError
+		var e api.Problem
 		if code := call(method, path, "{}", &e); code != http.StatusForbidden || e.Kind != core.KindReadOnly {
 			t.Errorf("%s: %d %+v", r, code, e)
 		}

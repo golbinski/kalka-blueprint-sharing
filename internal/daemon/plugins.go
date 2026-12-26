@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"sync"
 
+	"github.com/golbinski/kalka/internal/api"
 	"github.com/golbinski/kalka/internal/core"
 	"github.com/golbinski/kalka/internal/plugin"
 )
@@ -60,22 +61,22 @@ func pluginStatus(err error) int {
 
 func (d *Daemon) mountPlugins(mux *http.ServeMux) {
 	noPlugin := func(w http.ResponseWriter) {
-		fail(w, http.StatusNotFound, plugin.ErrNotFound)
+		api.Fail(w, http.StatusNotFound, plugin.ErrNotFound)
 	}
 	answer := func(w http.ResponseWriter, a *plugin.Answer, err error) {
 		if err != nil {
-			fail(w, pluginStatus(err), err)
+			api.Fail(w, pluginStatus(err), err)
 			return
 		}
-		writeJSON(w, http.StatusOK, a)
+		api.WriteJSON(w, http.StatusOK, a)
 	}
 	mux.HandleFunc("GET /api/plugins", func(w http.ResponseWriter, r *http.Request) {
 		h := d.pluginHost()
 		if h == nil {
-			writeJSON(w, http.StatusOK, plugin.List{Plugins: []plugin.Listed{}})
+			api.WriteJSON(w, http.StatusOK, plugin.List{Plugins: []plugin.Listed{}})
 			return
 		}
-		writeJSON(w, http.StatusOK, h.List(r.Context()))
+		api.WriteJSON(w, http.StatusOK, h.List(r.Context()))
 	})
 	mux.HandleFunc("GET /api/plugins/{scheme}/settings", func(w http.ResponseWriter, r *http.Request) {
 		h := d.pluginHost()
@@ -101,7 +102,7 @@ func (d *Daemon) mountPlugins(mux *http.ServeMux) {
 		dec.UseNumber()
 		if err := dec.Decode(&q); err != nil {
 			// The decoder's message may quote the body.
-			fail(w, http.StatusBadRequest, errors.New("bad request body: expected {\"values\": {...}, \"secrets\": {...}}"))
+			api.Fail(w, http.StatusBadRequest, errors.New("bad request body: expected {\"values\": {...}, \"secrets\": {...}}"))
 			return
 		}
 		secrets := make(map[string]plugin.Secret, len(q.Secrets))

@@ -11,13 +11,10 @@ import (
 	"github.com/golbinski/kalka/internal/addr"
 	"github.com/golbinski/kalka/internal/resolve"
 	"io"
-	"net/url"
 	"os"
 	"path/filepath"
 	"sync"
 	"time"
-
-	"github.com/pion/webrtc/v4"
 
 	bp "github.com/golbinski/kalka/internal/blueprint"
 	"github.com/golbinski/kalka/internal/config"
@@ -38,8 +35,6 @@ var (
 	ProbeEvery = time.Minute
 	// ProbeTimeout bounds one presence probe.
 	ProbeTimeout = 8 * time.Second
-	// ICERefresh is how often ICE servers (and TURN credentials) are fetched.
-	ICERefresh = 10 * time.Minute
 )
 
 // Options configure a Daemon.
@@ -56,6 +51,9 @@ type Options struct {
 	// Loopback allows loopback ICE candidates and skips ICE discovery
 	// (tests on one machine).
 	Loopback bool
+	// Network reaches the other peers (rtc.Network in the real binary); nil
+	// for a node that has none, as over a project folder.
+	Network transport.Network
 	// Plugins resolves references (spec 10); nil means none installed.
 	Plugins resolve.Plugins
 
@@ -105,11 +103,9 @@ type Node struct {
 	repl   *replication
 
 	mu        sync.Mutex
-	ep        *transport.Endpoint // on the key id
+	ep        transport.Endpoint // on the key id
 	online    bool
 	sigErr    string
-	ice       []webrtc.ICEServer
-	iceAt     time.Time
 	presence  map[string]presence
 	readyCh   chan struct{}
 	readyOnce sync.Once
@@ -246,6 +242,9 @@ var DrainTimeout = 30 * time.Second
 // ctx ends, no new work starts; running rounds finish, still connected to
 // the rendezvous, for up to DrainTimeout (spec 12, `kalka stop`).
 func (d *Node) Run(ctx context.Context) error {
+	if d.opts.Network == nil {
+		return errors.New("a node without a network cannot run")
+	}
 	work, abort := context.WithCancel(context.WithoutCancel(ctx))
 	defer abort()
 	d.work, d.stopping = work, ctx
@@ -380,9 +379,6 @@ func (d *Node) SetRendezvous(server string) error {
 	d.rdvMu.Lock()
 	d.rdv, d.srv, d.cloud = server, srv, server == config.PeerJSCloud
 	d.rdvMu.Unlock()
-	d.mu.Lock()
-	d.ice, d.iceAt = nil, time.Time{}
-	d.mu.Unlock()
 	d.pauseMu.Lock()
 	close(d.pauseCh) // the loops restart; paused stays as it is
 	d.pauseCh = make(chan struct{})
@@ -428,30 +424,6 @@ func (d *Node) Folder() string { return d.cfg.Folder }
 // Ready is closed when the daemon first registers with the rendezvous.
 func (d *Node) Ready() <-chan struct{} { return d.readyCh }
 
-func (d *Node) iceServers() []webrtc.ICEServer {
-	if d.opts.Loopback {
-		return nil
-	}
-	d.mu.Lock()
-	ice, at := d.ice, d.iceAt
-	d.mu.Unlock()
-	if ice != nil && time.Since(at) < ICERefresh {
-		return ice
-	}
-	var configured []webrtc.ICEServer
-	for _, s := range d.cfg.ICEServers {
-		configured = append(configured, webrtc.ICEServer{URLs: s.URLs, Username: s.Username, Credential: s.Credential})
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	_, srv, cloud := d.rendezvous()
-	ice, _, _ = transport.ResolveICE(ctx, configured, srv, cloud)
-	d.mu.Lock()
-	d.ice, d.iceAt = ice, time.Now()
-	d.mu.Unlock()
-	return ice
-}
-
 // signalLoop keeps the one rendezvous registration, on the key id with a
 // fresh proof each time (spec 9.2, 9.6; other servers ignore the proof),
 // reconnecting with backoff.
@@ -459,8 +431,9 @@ func (d *Node) signalLoop(ctx context.Context) {
 	backoff := time.Second
 	for ctx.Err() == nil {
 		id, proof := peerid.Proof(d.self.Key, time.Now())
-		_, srv, _ := d.rendezvous()
-		sig, err := peerjs.DialQuery(ctx, srv, id, url.Values{peerid.ProofParam: {proof}})
+		_, srv, cloud := d.rendezvous()
+		ep, err := d.opts.Network.Register(ctx, transport.Registration{Server: srv, Cloud: cloud, ID: id, Proof: proof,
+			ICEServers: d.cfg.ICEServers, RelayOnly: d.cfg.RelayOnly, Loopback: d.opts.Loopback})
 		if err != nil {
 			d.setOnline(nil, err)
 			wait := backoff
@@ -475,10 +448,8 @@ func (d *Node) signalLoop(ctx context.Context) {
 			continue
 		}
 		backoff = time.Second
-		d.iceServers()
-		ep := transport.NewEndpoint(sig, transport.Options{ICE: d.iceServers, Loopback: d.opts.Loopback, RelayOnly: d.cfg.RelayOnly})
 		d.setOnline(ep, nil)
-		d.logf("connected to %s as %s (key id %s)", srv.URL, d.cfg.Email, sig.ID())
+		d.logf("connected to %s as %s (key id %s)", srv.URL, d.cfg.Email, id)
 		d.markReady()
 		for {
 			c, err := ep.Accept(ctx)
@@ -489,8 +460,7 @@ func (d *Node) signalLoop(ctx context.Context) {
 			go func() { defer d.served.Done(); d.serve(c) }()
 		}
 		ep.Close()
-		_ = sig.Close()
-		err = sig.Err()
+		err = ep.Err()
 		if err == nil && ctx.Err() == nil {
 			err = errors.New("rendezvous connection closed")
 		}
@@ -498,7 +468,7 @@ func (d *Node) signalLoop(ctx context.Context) {
 	}
 }
 
-func (d *Node) setOnline(ep *transport.Endpoint, err error) {
+func (d *Node) setOnline(ep transport.Endpoint, err error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	defer d.bus.Publish(BusEvent{Type: "status"})
@@ -513,7 +483,7 @@ func (d *Node) setOnline(ep *transport.Endpoint, err error) {
 	d.sigErr = msg
 }
 
-func (d *Node) endpoint() (*transport.Endpoint, error) {
+func (d *Node) endpoint() (transport.Endpoint, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if d.ep == nil {

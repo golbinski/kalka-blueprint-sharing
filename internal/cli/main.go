@@ -90,7 +90,7 @@ func usage(w io.Writer) {
   %[1]s path add|remove [<folder>] [--json]   add kalka's folder (or <folder>) to your PATH, or
                                    take it out (Windows; the installer runs it)
   %[1]s open [--print] [<link>]  open the running daemon's UI; with a kalka:// link, its join screen
-  %[1]s view [<folder>] [--print] [--standalone] [--port <n>]   read a project folder in the app, read only; needs no setup
+  %[1]s view [<folder>|<address on GitHub>] [--print] [--standalone] [--port <n>]   read a project folder in the app, read only; needs no setup
   %[1]s setup --email <e> --rendezvous <url|peerjs-cloud> --folder <dir>
   %[1]s check <files or folders>... [--json] [--verbose] [--strict]
           [--with-plugins] [--domain <path>] | check --explain <rule> | check --hook

@@ -1,4 +1,4 @@
-package peerjs
+package rtc
 
 import (
 	"context"
@@ -11,18 +11,19 @@ import (
 	"time"
 
 	"github.com/golbinski/kalka/internal/peerid"
+	"github.com/golbinski/kalka/internal/peerjs"
 )
 
 // TestCloudRelay checks that the public PeerJS cloud relays a message
-// between two registered ids. It talks to 0.peerjs.com, so it runs only
+// between two registered ids. It talks to 0.com, so it runs only
 // with KALKA_CLOUD_TEST=1. The cloud closes the sender's socket on an
 // OFFER whose payload lacks label or serialization, or whose SDP is not
-// well-formed (docs/peerjs.md).
+// well-formed (docs/md).
 func TestCloudRelay(t *testing.T) {
 	if os.Getenv("KALKA_CLOUD_TEST") == "" {
 		t.Skip("set KALKA_CLOUD_TEST=1 to probe the public PeerJS cloud")
 	}
-	srv, _ := ParseRendezvous("peerjs-cloud")
+	srv, _ := peerjs.ParseRendezvous("peerjs-cloud")
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	id := func() string { b := make([]byte, 16); rand.Read(b); return "kalka-" + hex.EncodeToString(b) }
@@ -37,12 +38,12 @@ func TestCloudRelay(t *testing.T) {
 		t.Fatalf("register: %v", err)
 	}
 	defer b.Close()
-	if err := a.Send(ctx, Offer, idB, map[string]any{"type": "data", "connectionId": "dc_probe", "label": "kalka/1", "serialization": "raw", "sdp": map[string]string{"type": "offer", "sdp": "v=0\r\no=- 1 2 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\n"}}); err != nil {
+	if err := a.Send(ctx, peerjs.Offer, idB, map[string]any{"type": "data", "connectionId": "dc_probe", "label": "kalka/1", "serialization": "raw", "sdp": map[string]string{"type": "offer", "sdp": "v=0\r\no=- 1 2 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\n"}}); err != nil {
 		t.Fatal(err)
 	}
 	select {
 	case m, ok := <-b.Messages():
-		if !ok || m.Type != Offer || m.Src != idA {
+		if !ok || m.Type != peerjs.Offer || m.Src != idA {
 			t.Fatalf("B got %+v (open=%v, err=%v)", m, ok, b.Err())
 		}
 	case m, ok := <-a.Messages():
@@ -60,7 +61,7 @@ func TestCloudKeyIDProof(t *testing.T) {
 	if os.Getenv("KALKA_CLOUD_TEST") == "" {
 		t.Skip("set KALKA_CLOUD_TEST=1 to probe the public PeerJS cloud")
 	}
-	srv, _ := ParseRendezvous("peerjs-cloud")
+	srv, _ := peerjs.ParseRendezvous("peerjs-cloud")
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	_, key, _ := ed25519.GenerateKey(nil)
@@ -78,12 +79,12 @@ func TestCloudKeyIDProof(t *testing.T) {
 		t.Fatalf("register: %v", err)
 	}
 	defer o.Close()
-	if err := o.Send(ctx, Offer, id, map[string]any{"type": "data", "connectionId": "dc_probe", "label": "kalka/1", "serialization": "raw", "sdp": map[string]string{"type": "offer", "sdp": "v=0\r\no=- 1 2 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\n"}}); err != nil {
+	if err := o.Send(ctx, peerjs.Offer, id, map[string]any{"type": "data", "connectionId": "dc_probe", "label": "kalka/1", "serialization": "raw", "sdp": map[string]string{"type": "offer", "sdp": "v=0\r\no=- 1 2 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\n"}}); err != nil {
 		t.Fatal(err)
 	}
 	select {
 	case m, ok := <-k.Messages():
-		if !ok || m.Type != Offer || m.Src != other {
+		if !ok || m.Type != peerjs.Offer || m.Src != other {
 			t.Fatalf("key id got %+v (open=%v, err=%v)", m, ok, k.Err())
 		}
 	case <-time.After(10 * time.Second):

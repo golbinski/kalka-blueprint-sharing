@@ -4,28 +4,27 @@ import (
 	"context"
 	"net/http"
 
+	"github.com/golbinski/kalka/internal/api"
 	"github.com/golbinski/kalka/internal/core"
 )
 
-// mountDomains serves domains, issues and exports.
+// mountDomains serves exports to issues (spec 10.5); the lists of domains
+// and issues are among api.Reads.
 func (d *Daemon) mountDomains(mux *http.ServeMux) {
-	mux.HandleFunc("GET /api/domains", d.listCall(func(sc core.Scope) any { return d.DomainsIn(sc) }))
-	// Issues, export and archive (spec 10.5).
-	mux.HandleFunc("GET /api/issues", d.listCall(func(sc core.Scope) any { return d.IssuesIn(sc) }))
 	mux.HandleFunc("POST /api/export", func(w http.ResponseWriter, r *http.Request) {
 		var q struct {
 			Path string `json:"path"`
 		}
-		if err := readBody(r, &q); err != nil {
-			fail(w, http.StatusBadRequest, err)
+		if err := api.ReadBody(r, &q); err != nil {
+			api.Fail(w, http.StatusBadRequest, err)
 			return
 		}
 		res, err := d.Export(r.Context(), q.Path)
 		if err != nil {
-			fail(w, http.StatusBadRequest, err)
+			api.Fail(w, http.StatusBadRequest, err)
 			return
 		}
-		writeJSON(w, http.StatusOK, res)
+		api.WriteJSON(w, http.StatusOK, res)
 	})
 }
 

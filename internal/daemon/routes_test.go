@@ -5,6 +5,7 @@ import (
 	"go/parser"
 	"go/token"
 	"io/fs"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -116,14 +117,21 @@ func routeList(s string) []string {
 // code registers, and each route is served under its own pattern.
 func TestRoutes(t *testing.T) {
 	inCode := map[bool][]string{}
-	pkgs, err := parser.ParseDir(token.NewFileSet(), ".", func(f fs.FileInfo) bool { return !strings.HasSuffix(f.Name(), "_test.go") }, 0)
-	if err != nil {
-		t.Fatal(err)
+	var files []*ast.File
+	for _, dir := range []string{".", "../api"} {
+		pkgs, err := parser.ParseDir(token.NewFileSet(), dir, func(f fs.FileInfo) bool { return !strings.HasSuffix(f.Name(), "_test.go") }, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, p := range pkgs {
+			files = slices.AppendSeq(files, maps.Values(p.Files))
+		}
 	}
-	for _, f := range pkgs["daemon"].Files {
+	for _, f := range files {
 		for _, decl := range f.Decls {
 			fn, ok := decl.(*ast.FuncDecl)
-			if !ok {
+			// A project's page has none of its own (TestProjectFolder).
+			if !ok || fn.Name.Name == "projectRoutes" {
 				continue
 			}
 			ast.Inspect(fn, func(n ast.Node) bool {

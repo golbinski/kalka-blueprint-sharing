@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/url"
 
+	"github.com/golbinski/kalka/internal/api"
 	"github.com/golbinski/kalka/internal/core"
 )
 
@@ -16,38 +17,38 @@ func (d *Daemon) mountTransfers(mux *http.ServeMux) {
 			Path  string `json:"path"`
 			Email string `json:"email"`
 		}
-		if err := readBody(r, &q); err != nil {
-			fail(w, http.StatusBadRequest, err)
+		if err := api.ReadBody(r, &q); err != nil {
+			api.Fail(w, http.StatusBadRequest, err)
 			return
 		}
 		res, err := d.Handoff(q.Path, q.Email)
 		if err != nil {
-			fail(w, http.StatusBadRequest, err)
+			api.Fail(w, http.StatusBadRequest, err)
 			return
 		}
-		writeJSON(w, http.StatusOK, res)
+		api.WriteJSON(w, http.StatusOK, res)
 	})
 	mux.HandleFunc("POST /api/reassign", func(w http.ResponseWriter, r *http.Request) {
 		var q struct {
 			Path  string `json:"path"`
 			Email string `json:"email"`
 		}
-		if err := readBody(r, &q); err != nil {
-			fail(w, http.StatusBadRequest, err)
+		if err := api.ReadBody(r, &q); err != nil {
+			api.Fail(w, http.StatusBadRequest, err)
 			return
 		}
 		res, err := d.Reassign(q.Path, q.Email)
 		if err != nil {
-			fail(w, http.StatusBadRequest, err)
+			api.Fail(w, http.StatusBadRequest, err)
 			return
 		}
-		writeJSON(w, http.StatusOK, res)
+		api.WriteJSON(w, http.StatusOK, res)
 	})
 	// Transfers between teams (spec 20.7).
 	mux.HandleFunc("POST /api/transfers", func(w http.ResponseWriter, r *http.Request) {
 		var q TransferRequest
-		if err := readBody(r, &q); err != nil {
-			fail(w, http.StatusBadRequest, err)
+		if err := api.ReadBody(r, &q); err != nil {
+			api.Fail(w, http.StatusBadRequest, err)
 			return
 		}
 		var res core.TransferResult
@@ -61,18 +62,18 @@ func (d *Daemon) mountTransfers(mux *http.ServeMux) {
 			err = fmt.Errorf("mode %q: copy or move", q.Mode)
 		}
 		if err != nil {
-			fail(w, http.StatusBadRequest, err)
+			api.Fail(w, http.StatusBadRequest, err)
 			return
 		}
-		writeJSON(w, http.StatusOK, res)
+		api.WriteJSON(w, http.StatusOK, res)
 	})
-	mux.HandleFunc("GET /api/transfers", d.listCall(func(sc core.Scope) any { return d.TransfersIn(sc) }))
+	mux.HandleFunc("GET /api/transfers", api.List(d.Node, func(sc core.Scope) any { return d.TransfersIn(sc) }))
 	mux.HandleFunc("POST /api/transfers/{id}/{action}", func(w http.ResponseWriter, r *http.Request) {
 		var q struct {
 			Owner string `json:"owner"`
 		}
-		if err := readBody(r, &q); err != nil {
-			fail(w, http.StatusBadRequest, err)
+		if err := api.ReadBody(r, &q); err != nil {
+			api.Fail(w, http.StatusBadRequest, err)
 			return
 		}
 		id := r.PathValue("id")
@@ -86,14 +87,14 @@ func (d *Daemon) mountTransfers(mux *http.ServeMux) {
 		case "withdraw":
 			err = d.WithdrawTransfer(id)
 		default:
-			fail(w, http.StatusNotFound, fmt.Errorf("no action %q", r.PathValue("action")))
+			api.Fail(w, http.StatusNotFound, fmt.Errorf("no action %q", r.PathValue("action")))
 			return
 		}
 		if err != nil {
-			fail(w, http.StatusBadRequest, err)
+			api.Fail(w, http.StatusBadRequest, err)
 			return
 		}
-		writeJSON(w, http.StatusOK, res)
+		api.WriteJSON(w, http.StatusOK, res)
 	})
 }
 

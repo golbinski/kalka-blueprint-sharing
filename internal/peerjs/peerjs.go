@@ -1,7 +1,8 @@
 // Package peerjs speaks the PeerJS server WebSocket protocol (spec 9.1), so
 // one client works against the public PeerJS cloud, stock peerjs-server and
 // `kalka rendezvous`. Only signaling is PeerJS; the data channel carries
-// kalka's own protocol.
+// kalka's own protocol. This package has the messages and the servers'
+// addresses; the client is in package rtc.
 //
 // Protocol facts below were taken from the peerjs-server 1.0.2 source:
 //   - WebSocket at <path>peerjs?key=<key>&id=<id>&token=<token>
@@ -16,6 +17,7 @@ package peerjs
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/url"
 	"regexp"
@@ -34,6 +36,10 @@ const (
 	IDTaken   = "ID-TAKEN"
 	Error     = "ERROR"
 )
+
+// ErrIDTaken means another connection holds this id: the same email is
+// online elsewhere (spec 9.2).
+var ErrIDTaken = errors.New("this email is already online elsewhere (peer id taken)")
 
 // Message is one signaling message.
 type Message struct {

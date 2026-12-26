@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"time"
 
+	"github.com/golbinski/kalka/internal/api"
 	"github.com/golbinski/kalka/internal/core"
 )
 
@@ -28,9 +29,9 @@ func teamRef(r *http.Request) string {
 
 // mountTeams serves teams and their members.
 func (d *Daemon) mountTeams(mux *http.ServeMux) {
-	mux.HandleFunc("GET /api/teams", func(w http.ResponseWriter, _ *http.Request) { writeJSON(w, http.StatusOK, d.Teams()) })
+	mux.HandleFunc("GET /api/teams", func(w http.ResponseWriter, _ *http.Request) { api.WriteJSON(w, http.StatusOK, d.Teams()) })
 	mux.HandleFunc("POST /api/teams", d.teamCall(func(_ *http.Request, q TeamRequest) (any, error) { return d.CreateTeam(q.Name) }))
-	mux.HandleFunc("GET /api/teams/{team}", getCall(http.StatusNotFound, func(r *http.Request) (any, error) { return d.Team(teamRef(r)) }))
+	mux.HandleFunc("GET /api/teams/{team}", api.Get(http.StatusNotFound, func(r *http.Request) (any, error) { return d.Team(teamRef(r)) }))
 	mux.HandleFunc("POST /api/teams/{team}/invites", d.teamCall(func(r *http.Request, q TeamRequest) (any, error) {
 		var ttl time.Duration
 		if q.Expires != "" {
@@ -43,13 +44,13 @@ func (d *Daemon) mountTeams(mux *http.ServeMux) {
 	}))
 	mux.HandleFunc("DELETE /api/invites/{id}", func(w http.ResponseWriter, r *http.Request) {
 		if err := d.CancelInvite(r.PathValue("id")); err != nil {
-			fail(w, http.StatusBadRequest, err)
+			api.Fail(w, http.StatusBadRequest, err)
 			return
 		}
-		writeJSON(w, http.StatusOK, struct{}{})
+		api.WriteJSON(w, http.StatusOK, struct{}{})
 	})
-	mux.HandleFunc("GET /api/teams/{team}/deps", getCall(http.StatusBadRequest, func(r *http.Request) (any, error) { return d.TeamDeps(teamRef(r)) }))
-	mux.HandleFunc("GET /api/teams/{team}/removal", getCall(http.StatusBadRequest, func(r *http.Request) (any, error) { return d.RemovalPreview(teamRef(r), r.URL.Query().Get("email")) }))
+	mux.HandleFunc("GET /api/teams/{team}/deps", api.Get(http.StatusBadRequest, func(r *http.Request) (any, error) { return d.TeamDeps(teamRef(r)) }))
+	mux.HandleFunc("GET /api/teams/{team}/removal", api.Get(http.StatusBadRequest, func(r *http.Request) (any, error) { return d.RemovalPreview(teamRef(r), r.URL.Query().Get("email")) }))
 	mux.HandleFunc("POST /api/teams/{team}/remove", d.teamCall(func(r *http.Request, q TeamRequest) (any, error) { return d.Remove(teamRef(r), q.Email) }))
 	mux.HandleFunc("POST /api/teams/{team}/owners", d.teamCall(func(r *http.Request, q TeamRequest) (any, error) {
 		return d.SetOwner(teamRef(r), q.Email, q.Owner == nil || *q.Owner)
@@ -57,31 +58,31 @@ func (d *Daemon) mountTeams(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/teams/{team}/replicate", func(w http.ResponseWriter, r *http.Request) {
 		team, err := d.TeamHash(teamRef(r))
 		if err != nil {
-			fail(w, http.StatusNotFound, err)
+			api.Fail(w, http.StatusNotFound, err)
 			return
 		}
 		st, err := d.ReplicateNow(r.Context(), team)
 		if err != nil {
-			fail(w, http.StatusBadRequest, err)
+			api.Fail(w, http.StatusBadRequest, err)
 			return
 		}
-		writeJSON(w, http.StatusOK, st)
+		api.WriteJSON(w, http.StatusOK, st)
 	})
 }
 
 func (d *Daemon) teamCall(f func(*http.Request, TeamRequest) (any, error)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var q TeamRequest
-		if err := readBody(r, &q); err != nil {
-			fail(w, http.StatusBadRequest, err)
+		if err := api.ReadBody(r, &q); err != nil {
+			api.Fail(w, http.StatusBadRequest, err)
 			return
 		}
 		v, err := f(r, q)
 		if err != nil {
-			fail(w, http.StatusBadRequest, err)
+			api.Fail(w, http.StatusBadRequest, err)
 			return
 		}
-		writeJSON(w, http.StatusOK, v)
+		api.WriteJSON(w, http.StatusOK, v)
 	}
 }
 

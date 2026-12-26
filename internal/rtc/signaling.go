@@ -1,11 +1,10 @@
-package peerjs
+package rtc
 
 import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -13,20 +12,18 @@ import (
 	"time"
 
 	"github.com/coder/websocket"
+
+	"github.com/golbinski/kalka/internal/peerjs"
 )
 
 // HeartbeatInterval matches the PeerJS client library's default.
 const HeartbeatInterval = 5 * time.Second
 
-// ErrIDTaken means another connection holds this id: the same email is
-// online elsewhere (spec 9.2).
-var ErrIDTaken = errors.New("this email is already online elsewhere (peer id taken)")
-
 // Client is a connection to a PeerJS server.
 type Client struct {
 	id   string
 	conn *websocket.Conn
-	in   chan Message
+	in   chan peerjs.Message
 
 	mu     sync.Mutex
 	closed bool
@@ -35,15 +32,15 @@ type Client struct {
 }
 
 // Dial registers id with the server and waits for OPEN.
-func Dial(ctx context.Context, srv Server, id string) (*Client, error) {
+func Dial(ctx context.Context, srv peerjs.Server, id string) (*Client, error) {
 	return DialQuery(ctx, srv, id, nil)
 }
 
 // DialQuery is Dial with extra query parameters, such as the key-id proof
 // of `kalka rendezvous` (spec 9.6). PeerJS servers ignore parameters they
 // do not know.
-func DialQuery(ctx context.Context, srv Server, id string, extra url.Values) (*Client, error) {
-	if !ValidID(id) {
+func DialQuery(ctx context.Context, srv peerjs.Server, id string, extra url.Values) (*Client, error) {
+	if !peerjs.ValidID(id) {
 		return nil, fmt.Errorf("peer id %q is not valid for PeerJS", id)
 	}
 	tok := make([]byte, 8)
@@ -65,17 +62,17 @@ func DialQuery(ctx context.Context, srv Server, id string, extra url.Values) (*C
 	}
 	conn.SetReadLimit(1 << 20)
 
-	var first Message
+	var first peerjs.Message
 	if err := readJSON(ctx, conn, &first); err != nil {
 		conn.CloseNow()
 		return nil, fmt.Errorf("rendezvous %s: %w", srv.URL, err)
 	}
 	switch first.Type {
-	case Open:
-	case IDTaken:
+	case peerjs.Open:
+	case peerjs.IDTaken:
 		conn.CloseNow()
-		return nil, ErrIDTaken
-	case Error:
+		return nil, peerjs.ErrIDTaken
+	case peerjs.Error:
 		conn.CloseNow()
 		return nil, fmt.Errorf("rendezvous %s refused: %s", srv.URL, payloadMsg(first.Payload))
 	default:
@@ -84,7 +81,7 @@ func DialQuery(ctx context.Context, srv Server, id string, extra url.Values) (*C
 	}
 
 	loop, cancel := context.WithCancel(context.Background())
-	c := &Client{id: id, conn: conn, in: make(chan Message, 64), cancel: cancel}
+	c := &Client{id: id, conn: conn, in: make(chan peerjs.Message, 64), cancel: cancel}
 	go c.readLoop(loop)
 	go c.heartbeat(loop)
 	return c, nil
@@ -113,7 +110,7 @@ func (c *Client) ID() string { return c.id }
 
 // Messages delivers messages from the server. It is closed when the
 // connection ends; Err then says why.
-func (c *Client) Messages() <-chan Message { return c.in }
+func (c *Client) Messages() <-chan peerjs.Message { return c.in }
 
 // Err returns the error that ended the connection, if any.
 func (c *Client) Err() error {
@@ -128,7 +125,7 @@ func (c *Client) Send(ctx context.Context, typ, dst string, payload any) error {
 	if err != nil {
 		return err
 	}
-	data, _ := json.Marshal(Message{Type: typ, Dst: dst, Payload: raw})
+	data, _ := json.Marshal(peerjs.Message{Type: typ, Dst: dst, Payload: raw})
 	return c.conn.Write(ctx, websocket.MessageText, data)
 }
 
@@ -143,7 +140,7 @@ func (c *Client) Close() error {
 	c.mu.Unlock()
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
-	data, _ := json.Marshal(Message{Type: Leave})
+	data, _ := json.Marshal(peerjs.Message{Type: peerjs.Leave})
 	_ = c.conn.Write(ctx, websocket.MessageText, data)
 	c.cancel()
 	return c.conn.Close(websocket.StatusNormalClosure, "")
@@ -152,7 +149,7 @@ func (c *Client) Close() error {
 func (c *Client) readLoop(ctx context.Context) {
 	defer close(c.in)
 	for {
-		var m Message
+		var m peerjs.Message
 		_, data, err := c.conn.Read(ctx)
 		if err != nil {
 			c.mu.Lock()
@@ -163,7 +160,7 @@ func (c *Client) readLoop(ctx context.Context) {
 			c.cancel()
 			return
 		}
-		if json.Unmarshal(data, &m) != nil || m.Type == Heartbeat {
+		if json.Unmarshal(data, &m) != nil || m.Type == peerjs.Heartbeat {
 			continue
 		}
 		select {
@@ -177,7 +174,7 @@ func (c *Client) readLoop(ctx context.Context) {
 func (c *Client) heartbeat(ctx context.Context) {
 	t := time.NewTicker(HeartbeatInterval)
 	defer t.Stop()
-	data, _ := json.Marshal(Message{Type: Heartbeat})
+	data, _ := json.Marshal(peerjs.Message{Type: peerjs.Heartbeat})
 	for {
 		select {
 		case <-ctx.Done():

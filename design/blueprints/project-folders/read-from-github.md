@@ -59,57 +59,51 @@ lane code
 
 step C1: Take owner, name, ref and path from the address, and check each part
   realizes B1
-  change new
-  guards only-checked-parts
+  ref gh:internal/github/address.go#L121-L132
+  ensures checked: every part is a name, a ref or a path and nothing else
+  guards kalka.projects#only-checked-parts
   next C2
 step C2: Ask GitHub for the commit and the folder's files, then read the Markdown ones
   realizes B1
-  change new
-  guards asks-only-github
-  guards says-what-it-left
+  ref gh:internal/github/folder.go#L114-L142
+  requires checked
+  ensures read: the files are here, all of one commit
+  guards kalka.projects#one-commit
+  guards kalka.projects#left-out-is-named
+  why the page asks with the browser's fetch, kalka view with gh or over HTTP; the rest is one
   next C3: they are there
   next C6: GitHub refuses, or nothing is there
 step C3: Open the files as a project folder, and answer the web UI from it
   realizes B2
-  ref gh:internal/core/project.go#L45-L63
-  change modified
+  ref gh:internal/core/project.go#L63-L82
+  requires read
   guards kalka.projects#no-identity
-  guards kalka.projects#reads-only
   guards kalka.projects#writes-refused
   why in the page as on a loopback port, the same code answers
   next C4
 step C4: Cut the lines a reference names out of the file at base_sha
   realizes B3
-  ref gh:cmd/kalka-plugin-gh/main.go
-  change modified
-  guards kalka#plugins-stay-local
+  ref gh:internal/github/lines.go#L67-L85
+  guards kalka.projects#only-checked-parts
   next C5
 step C5: Copy the address with the full commit as its ref
   realizes B4
-  change new
+  ref gh:web/src/Viewer.tsx#L21-L48
+  guards kalka.projects#one-commit
 step C6: Say in one sentence what failed, with a way on
   realizes B5
-  change new
+  ref gh:internal/github/folder.go#L66-L77
 ```
 
-## Invariants
+What the page may ask is not a step but a policy, which the browser enforces: the `Content-Security-Policy` in `web/page/index.html` keeps `kalka.projects#asks-only-github`.
 
-```invariants
-invariant only-checked-parts: An address kalka asks for is built only from an owner, a name, a ref and a path that were checked first
-  why whoever wrote the link chose them
+## The parts
 
-invariant says-what-it-left: Files left out of a folder, because it holds too many or one is too large, are named on the page
-  why a plan that is missing without a word looks as if it did not exist
-```
-
-The domain gains a promise:
-
-```invariants
-for kalka.projects
-
-invariant asks-only-github: The page in the browser asks nobody but GitHub, and sends nothing it reads to anyone
-  why people open plans of their own work with it
-```
+- `internal/github` reads a folder and the lines of a reference, through a client: the browser's `fetch`, `gh`, or HTTP as a visitor. `internal/ghref` reads what a `gh:` reference names; the GitHub plugin uses it too.
+- `internal/api` answers the reads of the web UI. The daemon mounts it beside its own requests; the page has nothing else.
+- `tools/site/view` is the program of the page. Go keeps its files in `web/page/memfs.ts`, in memory.
+- `web/src/api.ts` has one place that sends requests and receives events. The page puts its own there.
+- Peers, locks, autostart and updates are not part of a node that only reads: the network is given to the core from outside, and `internal/core/imports_test.go` keeps it so.
 
 ## Cases
 
@@ -117,9 +111,17 @@ invariant asks-only-github: The page in the browser asks nobody but GitHub, and 
 - Some files cannot be fetched: nothing is shown as if it were whole; the reader is told to try again.
 - A document quotes HTML or a script: the page shows it as text, as the local page does.
 - The page is opened again, or by someone else: nothing was kept, so it is read again.
+- `kalka view` is stopped while it reads: the temporary folder is removed. Killed, it leaves the folder for the system to clear, and the next run makes its own.
+- A branch is called `fix/holds`: GitHub does not know `fix`, so longer refs are tried, up to six.
+- The address names one file: its folder is read, and the file is opened.
+- The browser cannot run WebAssembly, or kalka's program does not arrive: the page says so and links to the folder on GitHub.
 
 ## Out of scope
 
 - Comparing a referenced file with the default branch: it costs requests, and GitHub gives a visitor few.
 - `kalka check` with an address.
 - Any other host than github.com in the page.
+
+## Tests
+
+`internal/github/github_test.go` reads from an imitated GitHub. `internal/cli/view_test.go` runs the command against one. `site/test/view.mjs` uses the built page in a browser and answers GitHub's requests itself.

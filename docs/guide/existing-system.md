@@ -75,4 +75,6 @@ That is right as it is: only the code needs C2, and its `why` says what for. In 
 
 An agent can write the first version, and [knows how](../agents.md). Read its invariants with care: they are claims about your code.
 
+Plans of four real systems are in [Learn from real projects](samples.md). To send yours to somebody, see [Show a plan to somebody](share.md).
+
 Next: [share terms and invariants](domains.md).

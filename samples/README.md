@@ -13,6 +13,12 @@ Four projects that people use, each written down for kalka: what plans look like
 
 Start with healthchecks. It is small.
 
+Open one in the browser, with nothing to install:
+[healthchecks](https://golbinski.github.io/kalka/view/?repo=golbinski/kalka&path=samples/healthchecks),
+[certmagic](https://golbinski.github.io/kalka/view/?repo=golbinski/kalka&path=samples/certmagic),
+[seastar](https://golbinski.github.io/kalka/view/?repo=golbinski/kalka&path=samples/seastar),
+[agnesse](https://golbinski.github.io/kalka/view/?repo=golbinski/kalka&path=samples/agnesse).
+
 ## A lending library
 
 Two invented samples show what a team does with its plans.

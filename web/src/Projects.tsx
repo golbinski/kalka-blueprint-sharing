@@ -16,7 +16,7 @@ export function ProjectBar({ project }: { project: Project }) {
       ) : (
         <span className="brand">kalka</span>
       )}
-      <span className="switcher-scope" title={project.dir}>
+      <span className="switcher-scope" title={project.source ? undefined : project.dir}>
         {project.name}
       </span>
       <span className="badge">read only</span>

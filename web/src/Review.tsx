@@ -208,7 +208,7 @@ function ExportLine({ e }: { e: Entry }) {
     <div className="version-line" id={'e-' + e.id}>
       <b>Exported v{x.version}</b> to{' '}
       {x.url ? (
-        <a href={x.url} target="_blank" rel="noreferrer">
+        <a href={x.url} target="_blank" rel="noopener noreferrer">
           {x.issue}
         </a>
       ) : (

@@ -12,10 +12,10 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/golbinski/kalka/internal/api"
 	"github.com/golbinski/kalka/internal/core"
 	"github.com/golbinski/kalka/internal/doctor"
 	"github.com/golbinski/kalka/internal/fsutil"
-	"github.com/golbinski/kalka/internal/rules"
 	"github.com/golbinski/kalka/samples"
 )
 
@@ -55,53 +55,49 @@ func (d *Daemon) removeDaemonFile() {
 
 // Handler is the local API with its guards.
 func (d *Daemon) Handler() http.Handler {
-	return gate{token: d.token, port: d.port, noUI: d.opts.NoUI, readOnly: d.ProjectInfo() != nil}.wrap(d.routes())
+	routes := d.routes
+	if d.ProjectInfo() != nil {
+		routes = d.projectRoutes
+	}
+	return gate{token: d.token, port: d.port, noUI: d.opts.NoUI}.wrap(routes())
 }
 
 func (d *Daemon) routes() *http.ServeMux {
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /api/status", d.apiStatus)
-	mux.HandleFunc("GET /api/blueprints", d.listCall(func(sc core.Scope) any { return d.BlueprintsIn(sc) }))
-	mux.HandleFunc("GET /api/doc", d.apiDoc)
+	api.Reads{Node: d.Node, About: d.opts.About, Opened: func(path string) { _, _ = d.MarkSeen(path) }}.Mount(mux)
 	mux.HandleFunc("POST /api/entries", d.apiEntry)
-	mux.HandleFunc("GET /api/seeds", d.listCall(func(sc core.Scope) any { return d.SeedsIn(sc) }))
-	mux.HandleFunc("GET /api/waiting", getCall(http.StatusBadRequest, func(r *http.Request) (any, error) { return d.Waiting(r.URL.Query().Get("team")) }))
 	mux.HandleFunc("POST /api/waiting/seen", func(w http.ResponseWriter, r *http.Request) {
 		var q struct {
 			Path string `json:"path"`
 		}
-		if err := readBody(r, &q); err != nil {
-			fail(w, http.StatusBadRequest, err)
+		if err := api.ReadBody(r, &q); err != nil {
+			api.Fail(w, http.StatusBadRequest, err)
 			return
 		}
 		had, err := d.MarkSeen(q.Path)
 		if err != nil {
-			fail(w, http.StatusInternalServerError, err)
+			api.Fail(w, http.StatusInternalServerError, err)
 			return
 		}
-		writeJSON(w, http.StatusOK, map[string]bool{"cleared": had})
+		api.WriteJSON(w, http.StatusOK, map[string]bool{"cleared": had})
 	})
-	mux.HandleFunc("GET /api/unread", func(w http.ResponseWriter, _ *http.Request) { writeJSON(w, http.StatusOK, d.Unread()) })
 	mux.HandleFunc("POST /api/read", func(w http.ResponseWriter, r *http.Request) {
 		var q struct {
 			Path string `json:"path"`
 		}
-		if err := readBody(r, &q); err != nil {
-			fail(w, http.StatusBadRequest, err)
+		if err := api.ReadBody(r, &q); err != nil {
+			api.Fail(w, http.StatusBadRequest, err)
 			return
 		}
 		if err := d.MarkRead(q.Path); err != nil {
-			fail(w, http.StatusInternalServerError, err)
+			api.Fail(w, http.StatusInternalServerError, err)
 			return
 		}
-		writeJSON(w, http.StatusOK, map[string]bool{"read": true})
+		api.WriteJSON(w, http.StatusOK, map[string]bool{"read": true})
 	})
 	mux.HandleFunc("POST /api/seeds", d.apiBud)
 	mux.HandleFunc("POST /api/backlink", d.apiBacklink)
 	mux.HandleFunc("POST /api/promote", d.apiPromote)
-	mux.HandleFunc("GET /api/context", d.apiContext)
-	mux.HandleFunc("GET /api/what-if", d.apiWhatIf)
-	mux.HandleFunc("GET /api/graph", d.apiGraph)
 	d.mountTeams(mux)
 	d.mountJoins(mux)
 	d.mountTransfers(mux)
@@ -110,17 +106,13 @@ func (d *Daemon) routes() *http.ServeMux {
 	d.mountAdoption(mux)
 	d.mountDomains(mux)
 	mux.HandleFunc("POST /api/shutdown", func(w http.ResponseWriter, _ *http.Request) {
-		writeJSON(w, http.StatusOK, map[string]int{"pid": os.Getpid()})
+		api.WriteJSON(w, http.StatusOK, map[string]int{"pid": os.Getpid()})
 		// Send the answer before the server starts closing, or the caller
 		// can see a dropped connection and take kalka for not running.
 		if f, ok := w.(http.Flusher); ok {
 			f.Flush()
 		}
 		go d.Shutdown()
-	})
-	mux.HandleFunc("GET /api/events", func(w http.ResponseWriter, r *http.Request) { serveEvents(d.Bus(), w, r) })
-	mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) {
-		fail(w, http.StatusNotFound, errors.New("no such API endpoint"))
 	})
 	mux.HandleFunc("POST /api/open-external", d.apiOpenExternal)
 	mux.HandleFunc("POST /api/pick-folder", apiPickFolder)
@@ -130,13 +122,13 @@ func (d *Daemon) routes() *http.ServeMux {
 			Path  string `json:"path"`
 			Route string `json:"route"`
 		}
-		_ = readBody(r, &q)
+		_ = api.ReadBody(r, &q)
 		if q.Route != "" && !ValidRoute(q.Route) {
-			fail(w, http.StatusBadRequest, errors.New("a route is #/ and a path of the page"))
+			api.Fail(w, http.StatusBadRequest, errors.New("a route is #/ and a path of the page"))
 			return
 		}
 		if d.Bus().Shells() == 0 {
-			writeJSON(w, http.StatusConflict, APIError{Error: "no desktop window is attached", Kind: core.KindNoShell})
+			api.WriteJSON(w, http.StatusConflict, api.Problem{Error: "no desktop window is attached", Kind: core.KindNoShell})
 			return
 		}
 		ev := map[string]string{"path": q.Path}
@@ -144,40 +136,29 @@ func (d *Daemon) routes() *http.ServeMux {
 			ev = map[string]string{"route": q.Route}
 		}
 		d.Bus().Publish(core.BusEvent{Type: "ui-show", Data: ev})
-		writeJSON(w, http.StatusOK, map[string]bool{"shown": true})
+		api.WriteJSON(w, http.StatusOK, map[string]bool{"shown": true})
 	})
-	// The rule registry (spec 6.17): the app shows a rule's name and
-	// meaning beside its diagnostics.
-	mux.HandleFunc("GET /api/rules", func(w http.ResponseWriter, _ *http.Request) {
-		writeJSON(w, http.StatusOK, rules.All())
-	})
-	// What releasing a domain document's current text would mean for the
-	// held blueprints referencing it (spec 11.1).
-	mux.HandleFunc("GET /api/domain-impact", getCall(http.StatusNotFound, func(r *http.Request) (any, error) { return d.DomainImpact(r.URL.Query().Get("path")) }))
 	// kalka samples (spec 12.1): the sample blueprints into Personal.
 	mux.HandleFunc("POST /api/samples", func(w http.ResponseWriter, r *http.Request) {
 		written, err := samples.Seed(d.opts.Config.Folder)
 		if err != nil {
-			fail(w, http.StatusInternalServerError, err)
+			api.Fail(w, http.StatusInternalServerError, err)
 			return
 		}
 		if written == nil {
 			written = []string{}
 		}
-		writeJSON(w, http.StatusOK, map[string]any{"written": written})
+		api.WriteJSON(w, http.StatusOK, map[string]any{"written": written})
 	})
 	// kalka doctor's checks, run by the daemon (spec 12.5): it answers, so
 	// the daemon and its API are ok.
 	mux.HandleFunc("GET /api/doctor", func(w http.ResponseWriter, r *http.Request) {
 		p := d.doctorProbes()
 		p.Daemon = func(context.Context) doctor.DaemonState { return doctor.DaemonState{Running: true} }
-		writeJSON(w, http.StatusOK, doctor.Run(r.Context(), p))
-	})
-	mux.HandleFunc("GET /api/about", func(w http.ResponseWriter, _ *http.Request) {
-		writeJSON(w, http.StatusOK, d.opts.About)
+		api.WriteJSON(w, http.StatusOK, doctor.Run(r.Context(), p))
 	})
 	d.mountAgents(mux)
-	mux.HandleFunc("GET /api/summary", func(w http.ResponseWriter, _ *http.Request) { writeJSON(w, http.StatusOK, d.Summary()) })
+	mux.HandleFunc("GET /api/summary", func(w http.ResponseWriter, _ *http.Request) { api.WriteJSON(w, http.StatusOK, d.Summary()) })
 	mux.HandleFunc("GET /api/settings", d.apiSettings)
 	mux.HandleFunc("PUT /api/settings", d.apiSettings)
 	mux.HandleFunc("POST /api/rendezvous", d.apiRendezvous)
@@ -185,9 +166,7 @@ func (d *Daemon) routes() *http.ServeMux {
 	d.mountPlugins(mux)
 	mux.HandleFunc("POST /api/pause", d.apiPause(true))
 	mux.HandleFunc("POST /api/resume", d.apiPause(false))
-	if d.ProjectInfo() == nil {
-		d.mountProjects(mux)
-	}
+	d.mountProjects(mux)
 	return mux
 }
 
@@ -198,112 +177,34 @@ func (d *Daemon) port() string {
 
 func jsonMarshal(v any) ([]byte, error) { return json.Marshal(v) }
 
-func writeJSON(w http.ResponseWriter, code int, v any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(code)
-	_ = json.NewEncoder(w).Encode(v)
-}
-
-// APIError is the body of a failed request.
-type APIError struct {
-	Error string `json:"error"`
-	Kind  string `json:"kind,omitempty"`
-	// Fields: messages per field of a plugin's settings (spec 10.6).
-	Fields map[string]string `json:"fields,omitempty"`
-}
-
-func fail(w http.ResponseWriter, code int, err error) {
-	writeJSON(w, code, APIError{Error: err.Error(), Kind: errKind(err), Fields: core.FieldsOf(err)})
-}
-
-// errKind classifies an error for agents (spec 12.3).
-func errKind(err error) string { return core.KindOf(err) }
-
-func (d *Daemon) apiStatus(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, http.StatusOK, d.State())
-}
-
-// getCall answers a GET with what f returns; an error has the status code.
-func getCall(code int, f func(*http.Request) (any, error)) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		v, err := f(r)
-		if err != nil {
-			fail(w, code, err)
-			return
-		}
-		writeJSON(w, http.StatusOK, v)
-	}
-}
-
-// listCall answers a GET with the list of a scope, read from ?team= (spec
-// 13).
-func (d *Daemon) listCall(f func(core.Scope) any) http.HandlerFunc {
-	return getCall(http.StatusBadRequest, func(r *http.Request) (any, error) {
-		sc, err := d.ResolveScope(r.URL.Query().Get("team"))
-		if err != nil {
-			return nil, err
-		}
-		return f(sc), nil
-	})
-}
-
-func readBody(r *http.Request, v any) error {
-	r.Body = http.MaxBytesReader(nil, r.Body, 1<<20)
-	if err := json.NewDecoder(r.Body).Decode(v); err != nil {
-		return fmt.Errorf("bad request body: %w", err)
-	}
-	return nil
-}
-
-func (d *Daemon) apiDoc(w http.ResponseWriter, r *http.Request) {
-	var ver int64
-	if s := r.URL.Query().Get("v"); s != "" {
-		if _, err := fmt.Sscanf(s, "%d", &ver); err != nil {
-			fail(w, http.StatusBadRequest, errors.New("v must be a version number"))
-			return
-		}
-	}
-	v, err := d.DocumentAt(r.Context(), r.URL.Query().Get("path"), ver)
-	if err != nil {
-		fail(w, http.StatusNotFound, err)
-		return
-	}
-	// Opening a document clears its handed-to-you item (spec 11.3).
-	// A project page keeps no marks: the state file is the daemon's.
-	if ver == 0 && d.ProjectInfo() == nil {
-		_, _ = d.MarkSeen(v.Path)
-	}
-	writeJSON(w, http.StatusOK, v)
-}
-
 func (d *Daemon) apiEntry(w http.ResponseWriter, r *http.Request) {
 	var req core.EntryRequest
-	if err := readBody(r, &req); err != nil {
-		fail(w, http.StatusBadRequest, err)
+	if err := api.ReadBody(r, &req); err != nil {
+		api.Fail(w, http.StatusBadRequest, err)
 		return
 	}
 	e, err := d.AddEntry(req)
 	if err != nil {
-		fail(w, http.StatusBadRequest, err)
+		api.Fail(w, http.StatusBadRequest, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]string{"id": e.ID, "anchor": e.Anchor, "kind": e.Kind})
+	api.WriteJSON(w, http.StatusOK, map[string]string{"id": e.ID, "anchor": e.Anchor, "kind": e.Kind})
 }
 
 func (d *Daemon) apiBud(w http.ResponseWriter, r *http.Request) {
 	var req core.BudRequest
-	if err := readBody(r, &req); err != nil {
-		fail(w, http.StatusBadRequest, err)
+	if err := api.ReadBody(r, &req); err != nil {
+		api.Fail(w, http.StatusBadRequest, err)
 		return
 	}
 	res, err := d.Bud(req)
 	if err != nil && res.Seed == "" {
-		fail(w, http.StatusBadRequest, err)
+		api.Fail(w, http.StatusBadRequest, err)
 		return
 	}
 	// A seed written without its backlink is still a success: the UI
 	// offers "add the backlink" from res.BacklinkError.
-	writeJSON(w, http.StatusOK, res)
+	api.WriteJSON(w, http.StatusOK, res)
 }
 
 func (d *Daemon) apiBacklink(w http.ResponseWriter, r *http.Request) {
@@ -312,84 +213,35 @@ func (d *Daemon) apiBacklink(w http.ResponseWriter, r *http.Request) {
 		Parent string `json:"parent"`
 		From   string `json:"from,omitempty"`
 	}
-	if err := readBody(r, &req); err != nil {
-		fail(w, http.StatusBadRequest, err)
+	if err := api.ReadBody(r, &req); err != nil {
+		api.Fail(w, http.StatusBadRequest, err)
 		return
 	}
 	e, err := d.Backlink(req.Seed, req.Parent, req.From)
 	if err != nil {
-		fail(w, http.StatusBadRequest, err)
+		api.Fail(w, http.StatusBadRequest, err)
 		return
 	}
 	id := ""
 	if e != nil {
 		id = e.ID
 	}
-	writeJSON(w, http.StatusOK, map[string]string{"entry": id})
-}
-
-// apiContext is the agent context of a document (spec 6.18), the same as
-// kalka context prints; ?full=1 as kalka context --full.
-func (d *Daemon) apiContext(w http.ResponseWriter, r *http.Request) {
-	c, err := d.AgentContext(r.URL.Query().Get("path"), r.URL.Query().Get("full") == "1")
-	if err != nil {
-		fail(w, http.StatusBadRequest, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"context": c, "markdown": c.Markdown()})
-}
-
-// apiWhatIf is what kalka what-if prints of a document (docs/what-if.md).
-func (d *Daemon) apiWhatIf(w http.ResponseWriter, r *http.Request) {
-	l, err := d.WhatIf(r.URL.Query().Get("path"))
-	if err != nil {
-		fail(w, http.StatusBadRequest, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"list": l, "markdown": l.Markdown()})
-}
-
-// apiGraph is the graph canvas around a document (spec 6.18, 11.1), the
-// same lens kalka graph prints: ?path=, or ?team= and ?id= (the route
-// names documents by kalka_id). rel says where the focus is held.
-func (d *Daemon) apiGraph(w http.ResponseWriter, r *http.Request) {
-	path := r.URL.Query().Get("path")
-	if id := r.URL.Query().Get("id"); id != "" {
-		sc, err := d.ResolveScope(r.URL.Query().Get("team"))
-		if err != nil {
-			fail(w, http.StatusBadRequest, err)
-			return
-		}
-		rel, err := d.Locate(sc, id)
-		if err != nil {
-			fail(w, http.StatusNotFound, err)
-			return
-		}
-		path = rel
-	}
-	g, rel, err := d.Graph(path)
-	if err != nil {
-		fail(w, http.StatusBadRequest, err)
-		return
-	}
-	// The tracker status of the cards is the reader's, beside the graph,
-	// never in it (spec 10.5, 11.1).
-	writeJSON(w, http.StatusOK, map[string]any{"graph": g, "rel": rel, "issues": d.GraphIssues(g)})
+	api.WriteJSON(w, http.StatusOK, map[string]string{"entry": id})
 }
 
 func (d *Daemon) apiPromote(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Path string `json:"path"`
 	}
-	if err := readBody(r, &req); err != nil {
-		fail(w, http.StatusBadRequest, err)
+	if err := api.ReadBody(r, &req); err != nil {
+		api.Fail(w, http.StatusBadRequest, err)
 		return
 	}
 	if err := d.Promote(req.Path); err != nil {
-		fail(w, http.StatusBadRequest, err)
+		api.Fail(w, http.StatusBadRequest, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+	api.WriteJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 
 // ExternalURL checks a link the page asks to open outside (spec 13): an
@@ -409,24 +261,24 @@ func (d *Daemon) apiOpenExternal(w http.ResponseWriter, r *http.Request) {
 	var q struct {
 		URL string `json:"url"`
 	}
-	if err := readBody(r, &q); err != nil {
-		fail(w, http.StatusBadRequest, err)
+	if err := api.ReadBody(r, &q); err != nil {
+		api.Fail(w, http.StatusBadRequest, err)
 		return
 	}
 	u, err := ExternalURL(q.URL)
 	if err != nil {
-		fail(w, http.StatusBadRequest, err)
+		api.Fail(w, http.StatusBadRequest, err)
 		return
 	}
 	if d.opts.OpenExternal == nil {
-		fail(w, http.StatusNotImplemented, errors.New("this kalka cannot open a browser"))
+		api.Fail(w, http.StatusNotImplemented, errors.New("this kalka cannot open a browser"))
 		return
 	}
 	if err := d.opts.OpenExternal(u); err != nil {
-		fail(w, http.StatusInternalServerError, err)
+		api.Fail(w, http.StatusInternalServerError, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]bool{"opened": true})
+	api.WriteJSON(w, http.StatusOK, map[string]bool{"opened": true})
 }
 
 // apiOpenFolder shows the blueprint folder, or a folder in it, in the
@@ -435,27 +287,27 @@ func (d *Daemon) apiOpenFolder(w http.ResponseWriter, r *http.Request) {
 	var q struct {
 		Path string `json:"path"`
 	}
-	if err := readBody(r, &q); err != nil {
-		fail(w, http.StatusBadRequest, err)
+	if err := api.ReadBody(r, &q); err != nil {
+		api.Fail(w, http.StatusBadRequest, err)
 		return
 	}
 	root := d.Folder()
 	dir := filepath.Join(root, filepath.FromSlash(q.Path))
 	if rel, err := filepath.Rel(root, dir); err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-		fail(w, http.StatusBadRequest, errors.New("only folders inside the blueprint folder can be opened"))
+		api.Fail(w, http.StatusBadRequest, errors.New("only folders inside the blueprint folder can be opened"))
 		return
 	}
 	if fi, err := os.Stat(dir); err != nil || !fi.IsDir() {
-		fail(w, http.StatusNotFound, fmt.Errorf("no folder %s", dir))
+		api.Fail(w, http.StatusNotFound, fmt.Errorf("no folder %s", dir))
 		return
 	}
 	if d.opts.OpenFolder == nil {
-		fail(w, http.StatusNotImplemented, fmt.Errorf("this kalka cannot open a file manager; the folder is %s", dir))
+		api.Fail(w, http.StatusNotImplemented, fmt.Errorf("this kalka cannot open a file manager; the folder is %s", dir))
 		return
 	}
 	if err := d.opts.OpenFolder(dir); err != nil {
-		fail(w, http.StatusInternalServerError, err)
+		api.Fail(w, http.StatusInternalServerError, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]string{"opened": dir})
+	api.WriteJSON(w, http.StatusOK, map[string]string{"opened": dir})
 }
