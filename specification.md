@@ -800,7 +800,7 @@ key_id = "kalka-k" + hex(SHA-256("kalka-key-v1|" + pubkey))[0:32]
 
 ### 9.3 Presence
 
-PeerJS servers do not list peers. Presence is learned from replication: members are probed only while a round needs them (20.3), and a pending join probes the inviting owner's key ID once a minute until the invite expires (19.7). The Team view shows each member of the selected team as online, or when they were last reached. `kalka status` and the tray count distinct members reached across all teams.
+PeerJS servers do not list peers. Presence is learned from probes and from replication: every member of every team held is probed about once a minute, and one found online again starts a round (20.3). A pending join probes the inviting owner's key ID once a minute until the invite expires (19.7). The Team view shows each member of the selected team as online, or when they were last reached. `kalka status` and the tray count distinct members reached across all teams.
 
 ### 9.4 ICE
 
@@ -1594,7 +1594,7 @@ Members trust each other through the team log: the keys it binds are the team's 
 
 ### 20.3 Sessions and scheduling
 
-- **When.** At daemon start, when a member comes online, after a local change to a team document or the log, and every ten minutes with jitter, per team. Each round picks at most three online members; a local change is pushed to at most five. Members are probed only while a round needs them.
+- **When.** At daemon start, when a member comes online, after a local change to a team document or the log, and every ten minutes with jitter, per team. Each round picks at most three online members; a local change is pushed to at most five. That a member comes online is learned by probing each about once a minute (9.3).
 - **A session**, over a key-ID connection with another member: exchange log heads and one digest over the inventory (`team_sync`). If both match, the session ends after one round trip. Otherwise: missing log operations first (`team_log`), then inventory lines (`team_inv`), then the wanted documents (`team_want`, each answered by a `team_doc`), then the wanted released versions (each answered by a `team_snap`). The digest covers the versions kept too.
   - The responder merges the initiator's log operations before it checks membership, so a member just added by an operation the initiator brings is admitted in the same session. A peer that is not a member after the merge gets `bye` with reason `not-member`, the same answer as for a team the responder does not hold.
   - An inventory line is `kalka_id`, the head version, the head's plan hash, whether it is a tombstone, whether it is a pending transfer, and a digest over the document's entries that verify against team keys (attested entries included, 20.7). A line is wanted when the document is not held, when it is a tombstone, when its version is higher, when the entry digests differ, or when the versions are equal and the plan hashes differ (a dispute to learn about). For a document held as a tombstone a line is wanted only when the entry digests differ, because the other entries can void the deletion (20.6); nothing is wanted for a withdrawn transfer.

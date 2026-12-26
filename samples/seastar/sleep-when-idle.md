@@ -7,7 +7,7 @@ base_sha: 7cbf032d587ea37b9f4abb23e7635d6af2de88ec
 
 # Sleep when there is nothing to do
 
-The hard part of Seastar's main loop. A shard that decides to sleep and a shard that sends it a message can act at the same moment. Each must see what the other did, or the message waits while its receiver sleeps. The sender's side is C4 of "Run a function on another shard".
+The hard part of Seastar's main loop. A shard that decides to sleep and a shard that sends it a message can act at the same moment. Each must see what the other did, or the message waits while its receiver sleeps. The sender's side is in "Run a function on another shard", at the step that wakes the receiver.
 
 A normal solution costs time on every message. Seastar puts the whole cost on the shard that goes to sleep, because it has nothing to do anyway.
 
@@ -169,8 +169,8 @@ stop V2: It comes after the sign is up
   says From now on every sender sees the sign. It puts its message into
     the queue, takes the sign down itself and wakes the shard.
   shows C5
-  how "Run a function on another shard" tells the sender's side, in its
-    step C4. It looks for the sign after every message it sends.
+  how The plan "Run a function on another shard" tells the sender's side.
+    It looks for the sign after every message it sends.
 
 stop V3: And without the last look?
   says Then the first case goes wrong. The message lies there, the shard
