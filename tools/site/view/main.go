@@ -17,6 +17,7 @@ import (
 	"path/filepath"
 	"strings"
 	"syscall/js"
+	"time"
 
 	"github.com/golbinski/kalka/internal/api"
 	"github.com/golbinski/kalka/internal/core"
@@ -39,6 +40,10 @@ func main() {
 
 // visitor asks GitHub with the browser's fetch.
 var visitor = github.Visitor{Fetch: fetch}
+
+// patience is how long a folder may take. Then the page says that GitHub
+// could not be reached, rather than that it is still reading.
+const patience = time.Minute
 
 type viewer struct {
 	ctx  context.Context
@@ -76,7 +81,9 @@ func (v *viewer) open(a []js.Value) (object, error) {
 		return object{"error": e.Page(), "kind": e.Kind, "link": at.URL()}, nil
 	}
 	dir := filepath.Join("/", github.FolderName(at))
-	f, err := github.Read(v.ctx, visitor, at, dir)
+	ctx, cancel := context.WithTimeout(v.ctx, patience)
+	defer cancel()
+	f, err := github.Read(ctx, visitor, at, dir)
 	if err != nil {
 		return failed(err)
 	}

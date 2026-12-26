@@ -114,6 +114,7 @@ What the page may ask is not a step but a policy, which the browser enforces: th
 - `kalka view` is stopped while it reads: the temporary folder is removed. Killed, it leaves the folder for the system to clear, and the next run makes its own.
 - A branch is called `fix/holds`: GitHub does not know `fix`, so longer refs are tried, up to six.
 - The address names one file: its folder is read, and the file is opened.
+- GitHub never answers: after a minute the page says that it could not be reached.
 - The browser cannot run WebAssembly, or kalka's program does not arrive: the page says so and links to the folder on GitHub.
 
 ## Out of scope

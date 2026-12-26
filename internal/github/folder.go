@@ -296,7 +296,7 @@ func (r reader) files(ctx context.Context, a Address, names []string, dir string
 
 func (r reader) file(ctx context.Context, a Address, name, dir string) error {
 	if ctx.Err() != nil {
-		return ctx.Err()
+		return r.fail(Unreachable, "") // or another file failed first, and is told
 	}
 	got, err := r.c.File(ctx, a.Repo, a.Ref, path.Join(a.Path, name))
 	if err := r.answer(got, err, name+" in "+a.String()); err != nil {

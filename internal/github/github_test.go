@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/golbinski/kalka/internal/refs"
 )
@@ -241,6 +242,28 @@ func TestAddress(t *testing.T) {
 	}
 	if u := (Address{Repo: "org/svc", Ref: "fix/a", Path: "my plans/a.md"}).URL(); u != "https://github.com/org/svc/blob/fix/a/my%20plans/a.md" {
 		t.Error(u)
+	}
+}
+
+// A host that never answers ends with the time given, and says so.
+func TestReadTakesTooLong(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
+	defer cancel()
+	for _, silent := range []string{"api", "raw"} {
+		c := plansHost().client(t)
+		answer := c.Fetch
+		c.Fetch = func(ctx context.Context, address, accept string, limit int64) (Answer, error) {
+			if silent == "api" || strings.HasPrefix(address, c.RawBase) {
+				<-ctx.Done()
+				return Answer{}, ctx.Err()
+			}
+			return answer(context.Background(), address, accept, limit)
+		}
+		_, err := Read(ctx, c, Address{Repo: "org/svc", Path: "docs/plans"}, t.TempDir())
+		var e *Error
+		if !errors.As(err, &e) || e.Kind != Unreachable {
+			t.Errorf("%s: %v", silent, err)
+		}
 	}
 }
 
