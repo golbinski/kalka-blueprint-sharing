@@ -1,7 +1,7 @@
 ---
 kalka_parent: kalka.language
 repo: golbinski/kalka
-base_sha: 71d40ebfaea6131936e9196f55525c11386ed98e
+base_sha: 07cea680744e2e8d401ab9b6000e7a915bd58c2b
 ---
 
 # Explain a trace as a story
