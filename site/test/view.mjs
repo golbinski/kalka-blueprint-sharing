@@ -205,6 +205,9 @@ export async function view({ browser, at, test, trouble }) {
       await page.locator('.source, .viewer-form, [role=alert]').first().waitFor()
       await page.waitForLoadState('networkidle')
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 360, address)
+      // Fonts differ from system to system: a wide one has to fit too.
+      await page.evaluate(() => document.querySelector('.docbar')?.style.setProperty('font-family', 'Verdana, "DejaVu Sans", sans-serif'))
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 360, address + ' in a wide font')
     }
   })
 

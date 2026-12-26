@@ -3614,12 +3614,17 @@ a.gitem {
   .docbar {
     padding: 0 6px;
   }
-  .docbar .crumbs {
+  .docbar .crumbs,
+  .docbar > .grow {
     display: none;
   }
   .docbar .tabs {
     flex: 1;
     justify-content: space-between;
+  }
+  .docbar .tabs a,
+  .docbar .tabs span {
+    padding: 0 6px;
   }
 }
 
