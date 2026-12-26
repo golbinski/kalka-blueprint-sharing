@@ -428,11 +428,11 @@ kalka_parent: team-lending/library@v2
 
 ### 6.13 Agent guide
 
-`kalka` carries an **agent guide**, `skills/kalka/SKILL.md`, embedded in the binary: the language, the document kinds, the frontmatter, checking and the work on a plan, in under 2,000 words. It is an agent skill, frontmatter with `name` and `description` and then Markdown, and can be used unchanged as a skill or an instruction file. A second skill, `skills/kalka-review/SKILL.md`, reviews a plan when a person asks for it. `kalka agents guide` prints the guide or writes it to a file. No document opts into it, and kalka never checks a document against it. The guide belongs to the version of kalka that carries it and has no version of its own.
+`kalka` carries an **agent guide**, `skills/kalka/SKILL.md`, embedded in the binary: the language, the document kinds, the frontmatter, checking and the work on a plan, in under 2,000 words. It is an agent skill, frontmatter with `name` and `description` and then Markdown, and can be used unchanged as a skill or an instruction file. `skills/kalka-review/SKILL.md` reviews a plan when a person asks for it, and `skills/kalka-walkthrough/SKILL.md` says how to write a walkthrough (6.23). `kalka agents guide` prints the guide or writes it to a file. No document opts into it, and kalka never checks a document against it. The guide belongs to the version of kalka that carries it and has no version of its own.
 
 It is written for an agent that has nothing else to go by, so tests hold it to the program: each of its examples passes `kalka check`, each keyword, command, option and class of divergence it names exists, and each keyword of the language is in it.
 
-**The agent folder.** `kalka agents connect` brings both skills to Claude Code or Copilot CLI ([docs/agents.md](docs/agents.md)). It writes `agents` in the configuration folder (5), laid out as a source of plugins that both tools read in place, and runs the tool's own commands; it never edits another tool's settings. Before that, `kalka` writes nothing and runs no other tool.
+**The agent folder.** `kalka agents connect` brings the skills to Claude Code or Copilot CLI ([docs/agents.md](docs/agents.md)). It writes `agents` in the configuration folder (5), laid out as a source of plugins that both tools read in place, and runs the tool's own commands; it never edits another tool's settings. Before that, `kalka` writes nothing and runs no other tool.
 
 - The folder names the version of the `kalka` that wrote it. When a release that is newer starts, whatever the command, it rewrites the folder, each file atomically and the version last, under a lock (`agents.lock`), and removes files it does not have. An older release and a `dev` build leave it alone. A failure stops nothing; `kalka agents` and `kalka doctor` report a folder that is behind.
 - `agents.json` beside it names the tools connected, so that the folder stays while one that cannot be found may still use it. `disconnect` removes the folder when no tool does.
@@ -457,7 +457,7 @@ Both tell agents to start from `kalka context <file>`, the focused context, and 
 
 - A header line starts in column 0: an item `<keyword> <name>: <text>`, a section `<keyword> <text>`, or a declaration `<keyword> <ref>`. An attribute line is indented by exactly two spaces, `<keyword> <value>`, and belongs to the item above. There is no third level; a line indented by four spaces continues the text above it, joined with one space.
 - One line is one value; a list is a repeated keyword. No quoting, no escaping: free text may hold commas, colons and quotes.
-- Goals, invariants, trace steps, conditions and terms share one set of names in a document (`name-used-twice`, MODEL01); an id is a name, and a comment anchored to it stays with it.
+- Goals, invariants, trace steps, conditions, stops and terms share one set of names in a document (`name-used-twice`, MODEL01); an id is a name, and a comment anchored to it stays with it.
 - Keywords are lower case, singular, whole words, only at the start of a line, never followed by a colon. No tabs and no comments.
 - References are `<id>` within the document, `parent#<id>` for the parent plan node (6.18) and `<domain>#<id>` for a domain node (6.12).
 - A keyword starting with `x-` belongs to the author and is ignored silently; another unknown keyword is ignored with a warning naming the nearest known one.
@@ -682,6 +682,18 @@ declined · L5 · the desk still phones overdue members
 
 kalka lays out the facts, and a person or an agent judges. A question is not a problem: it has no rule, no id and no severity, and nothing records which were asked. An answer that matters goes into the plan in the language it already has: an invariant, a step, a goal, a line of text, or a seed.
 
+### 6.23 Walkthroughs
+
+A `walkthrough` block tells one way through a trace as a story, stop by stop, for somebody who sees the system for the first time. [`docs/language.md`](docs/language.md), 7.6, defines it: `stop`, `says`, `shows`, `how` and `without`, and what `without` finds. It is part of the body, so it is reviewed, released and approved with its plan, and a comment on a stop has the anchor `§<heading>#<stop>`.
+
+**It claims nothing.** It realizes no goal, guards no invariant and changes no divergence; a document without its walkthroughs has the same other findings. What a stop finds without a step is shown at the stop (11.1). It is in no list of findings, in no count and in no exit code.
+
+**What is checked** (6.17): names that nothing has, by the rules for steps, goals and invariants; `stop-incomplete` (MODEL41); `without-finds-nothing` (MODEL42); `steps-not-told` (MODEL43); and with `--base` (12.4) `stop-older-than-step` (MODEL44). Whether the story is true is for the reviewer.
+
+**In JSON.** `kalka check --json` and the document of the API (13) have `walkthroughs`: for each its title, section and line, its stops with what they show, resolved, and what each finds; the steps not told; and the *picture*, the steps of the lane told, by the step of the first lane they realize. The page computes none of this.
+
+`kalka context` leaves walkthroughs out: who implements a plan does not need its story. No walkthrough is made up for a plan that has none. The skill `kalka-walkthrough` (6.13) says how to write one.
+
 ---
 
 ## 7. Ownership
@@ -881,9 +893,11 @@ One process per request. Request as one JSON object on stdin, response as one JS
       "title": "src/import/parse.py · L120–180",
       "url": "https://github.com/org/doc-service/blob/3f9c2a1/src/import/parse.py#L120-L180",
       "status": "",
-      "snippet": { "lang": "python", "start_line": 120, "text": "…" },
+      "snippet": { "lang": "python", "start_line": 120, "text": "…", "before": "…", "after": "…" },
       "warnings": [ { "text": "File changed in 7 commits since base_sha" } ] } ] }
 ```
+
+`start_line` is the first line of `text`; `before` and `after` are optional, a few lines around it for the walkthrough (6.23).
 
 Failed items return `{ "ref": …, "ok": false, "error": "…" }`. All refs of one scheme in a blueprint are batched into one call. Results are cached in memory for 5 minutes, keyed by ref and frontmatter hash.
 
@@ -1033,7 +1047,7 @@ What each view shows, and what a person can do there. How it looks is for the ap
 - **The team switcher** lists Personal, the teams by name with their count of waiting items (11.3), the project folders, and each join in progress or failed, then *Create team…* and *Join with an invite…*. *Create team…* takes any text and shows the name it becomes (19.2). Two teams with one name show a short hash.
 - **The sync state** is that of `kalka status` and the tray: the last sync and how many teammates are online, "Not synced yet", "Paused" or "Offline". It opens each team's last sync, with *Sync now*.
 - **Sections.** *Needs you*, *Blueprints*, *Seeds*, *Domains*, *Team* and *Settings*. One rule, `sectionOf`, says which section a document is in wherever it is shown. A document with a valid `kalka_domain` that is no duplicate is in *Domains* when its scope has them; a seed is in *Seeds*; anything else is in *Blueprints*, where a duplicate domain is flagged.
-- **An open document** has its place shown: the plan nodes above it (6.18), "parent not here" for one not held, and its issue with the parent issues (10.5), "as of <time>" when the tracker could not be reached, and the raw key alone without a plugin or access. It has three views, *Document*, *Trace* (off without a trace block) and *Graph*. *Export…*, where the plugin can, is refused with the reason for a version not released, unreleased edits or someone who is not the owner. It confirms what will be sent, and says whether that version is approved.
+- **An open document** has its place shown: the plan nodes above it (6.18), "parent not here" for one not held, and its issue with the parent issues (10.5), "as of <time>" when the tracker could not be reached, and the raw key alone without a plugin or access. Its views are *Document*, *Trace* (off without a trace block), *Graph* and, only where the document has one, *Walkthrough*. *Export…*, where the plugin can, is refused with the reason for a version not released, unreleased edits or someone who is not the owner. It confirms what will be sent, and says whether that version is approved.
 - **The document rail** lists the scope's documents as trees by `kalka_parent` and by parent domain and marks those that need you. It follows the grouping of *Blueprints*, except by approval state, which differs within a tree. Beside a seed it lists the seeds. Archived documents are left out unless the list shows them or one is open.
 - **What the page remembers** is kept in its own storage on this computer: the scope, each scope's grouping and *Show archived*, the rail, what is open in each graph, *Show contracts*. Where storage fails, the defaults hold.
 - **Names are those of the file** (principle 12), and help never stands in place of a name.
@@ -1084,6 +1098,16 @@ What each view shows, and what a person can do there. How it looks is for the ap
 - **Choosing a condition** shows the steps that ensure, require or end it; choosing a finding, its steps, and its route where it has one.
 - **The list** of findings explains each, for *unestablished* with the reason: a step on the route ends the condition, or the steps that ensure it are not on the route. Link problems (stale, unresolved) are a group of their own, and so are warnings. It says that they are for a person to judge, not errors. With none it says "No findings": kalka never judges a plan, so nothing here looks like an approval.
 - **A step** shows its findings, every keyword it has with its value, "realized by", its resolved reference with snippet and warnings, its entries, and a comment box that anchors to `§<slug>#<node-id>`.
+
+**Walkthrough** (`#/walkthrough/<rel>/<n>`, and `/<id>` for a stop; *n* counts from 1) tells a walkthrough (6.23) stop by stop. In the document the block is the list of its stops, each opening it there, with *Start*.
+
+- **The path.** The current stop is open: its text, its id, `says`, and what it shows. The two before it are single lines, earlier ones are folded, and those to come are not listed; dots say how many there are.
+- **What it shows** is a card that leads to the trace with the step selected, or to the item. *Show me how* has `how` and the code: the lines of the step's `ref` with a few around them (10.1), and for a step without a `ref` the steps that realize it. It is closed at each new stop, and is not there with neither `how` nor code.
+- **`without`** shows the step crossed out, and below what the stop shows, what that finds in the words of `kalka check` with the meaning of the class.
+- **The picture so far** lists the steps told, under the step of the first lane they realize, in the order of the trace. In a walkthrough with a `without` it starts with those that the document's earlier walkthroughs told. *Show all steps* adds the rest. A narrow page has it behind a link.
+- **Moving.** *Back* and *Next* stay at the bottom, and so do the arrow keys, except where they write or scroll. A move changes the address without a new entry in the browser's history, and puts the focus on the stop's heading.
+- **At the end** are the steps no walkthrough of the document tells, and the next walkthrough or the trace.
+- **Comments** stand at their stop, and are added there, as for a step.
 
 **Seeds** (6.11) lists the scope's seeds: title, owner, where it was split off from, last activity, with *Turn into a blueprint* and, in Personal, *Publish to team…*. Archived ones are hidden as in *Blueprints*.
 
@@ -1275,7 +1299,7 @@ A domain version is found as its snapshot (6.19), or as the live domain document
 
 **Exit codes:** 0 when there are no problems (unchecked rules and notes are allowed), 1 when there is a blocking diagnostic or an error, 2 when there are warnings only (1 with `--strict`), 3 for a usage error, such as an unknown option or an option without its value. A file that cannot be read is a blocking diagnostic (`file-unreadable`, DOC01), not a usage error.
 
-`--base <commit>` is for project folders (14.1): it also reads the domain documents under `--domain` and the paths as the commit held them, and reports as `domain-newer` (DOC26), without `--verbose`, what changed since in the domains a plan rests on without a version: each term it uses and each invariant its traces guard, on every node of its path, with the text before and after. It is a note and does not change the exit code. Only this option runs `git`, and it only reads; a path outside a repository or an unknown commit is a usage error.
+`--base <commit>` is for project folders (14.1): it also reads the domain documents under `--domain` and the paths as the commit held them, and reports as `domain-newer` (DOC26), without `--verbose`, what changed since in the domains a plan rests on without a version: each term it uses and each invariant its traces guard, on every node of its path, with the text before and after. It also reads the documents themselves as the commit held them, found by their `kalka_id` or else by their path, and reports as `stop-older-than-step` (MODEL44) each step that a walkthrough names and that changed since, in its text or a line other than `ref`, while the stop did not. Both are notes and do not change the exit code. Only this option runs `git`, and it only reads; a path outside a repository or an unknown commit is a usage error.
 
 `kalka check` never writes: there is no formatter and no `--fix`. Agents run `kalka check --json` before handing a document over (6.13).
 

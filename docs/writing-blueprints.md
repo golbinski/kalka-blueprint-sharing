@@ -157,7 +157,7 @@ Every typed block is written in one line-oriented language, readable as plain te
 - A line indented by four spaces continues the text above it, joined with one space. A list is a repeated keyword (`alias patron`, then `alias reader`); there is no `and`.
 - Keywords are lower case, singular and whole words (`goal`, `realizes`), and come only at the start of a line. Never put a colon after a keyword: `why because`, not `why: because`.
 - Free text may hold commas, colons and quotes; nothing needs escaping or quoting.
-- Names (`goal`, `invariant`, `step`) start with a letter and use letters, digits, `-` and `_`, at most 32 characters. A `term` may hold spaces and ends at the first `: `. Goals, invariants, steps and terms share one set of names in a document (`name-used-twice`, MODEL01).
+- Names (`goal`, `invariant`, `step`) start with a letter and use letters, digits, `-` and `_`, at most 32 characters. A `term` may hold spaces and ends at the first `: `. Goals, invariants, steps, stops and terms share one set of names in a document (`name-used-twice`, MODEL01).
 - References: `<name>` within the document, `parent#<name>` for the nearest plan node above with that name, `<domain>#<name>` for a domain node (`library.reservations#R1`). Every reference, in a block or in prose, shows the item's text, where it comes from and its state on hover, and goes there on a click.
 - No tabs and no comments: say it in the prose around the block. A keyword of your own starts with `x-` and is ignored.
 - The fence names the block and nothing else: `goals`, not `goals v2`.

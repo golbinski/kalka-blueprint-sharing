@@ -154,14 +154,13 @@ func matchCase(term, surface string) string {
 	return string(unicode.ToUpper(t)) + term[size:]
 }
 
-// invariantProblems resolve the references to domain invariants (spec 6.15):
+// invariantProblems resolve references to domain invariants (spec 6.15):
 // unknown-invariant for one that does not resolve (not judged in a story
 // whose epic is not here: parent-not-found, plans-not-here or parent-cycle
 // says so), invariant-gone-in-newer for one a newer held version of the
 // pinned node no longer has. A version not held is domain-not-here, once,
 // elsewhere.
-func invariantProblems(doc *bp.Document, c DomainContext, ds Domains) []bp.Problem {
-	refs := doc.DomainRefs()
+func invariantProblems(doc *bp.Document, c DomainContext, ds Domains, refs []bp.InvUse) []bp.Problem {
 	if len(refs) == 0 {
 		return nil
 	}
@@ -169,6 +168,9 @@ func invariantProblems(doc *bp.Document, c DomainContext, ds Domains) []bp.Probl
 	add := func(rule string, a bp.InvUse, format string, args ...any) {
 		p := bp.NewProblem(rule, a.Line, a.Text+": "+fmt.Sprintf(format, args...))
 		p.Node = a.Text
+		if a.Stop != "" {
+			p.Message, p.Node = "stop "+a.Stop+": shows "+p.Message, a.Stop
+		}
 		out = append(out, p)
 	}
 	var onPath []string

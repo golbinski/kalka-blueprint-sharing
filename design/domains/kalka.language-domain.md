@@ -11,7 +11,7 @@ What a document says, and how kalka reads it. The full definition is [docs/langu
 ## Glossary
 
 ```glossary
-term typed block: A fenced block whose info string names a kind kalka reads: goals, invariants, glossary or trace
+term typed block: A fenced block whose info string names a kind kalka reads: goals, invariants, glossary, trace or walkthrough
   form typed blocks
   alias structured block
 
@@ -39,6 +39,13 @@ term lane: One level of a trace: business, then system, then code
 
 term step: One item of a lane, which may realize a step above it, guard an invariant and point at code
   form steps
+
+term walkthrough: One way through a trace, told as a story for people, stop by stop; it claims nothing
+  form walkthroughs
+  see stop
+
+term stop: One item of a walkthrough: what happens, the step, goal or invariant it is about, and the steps the story takes away
+  form stops
 
 term condition: A named fact in a trace that one step ensures and another requires, compared by name only
   form conditions
@@ -97,7 +104,10 @@ term severity: How much a diagnostic asks of you: blocking, error, warning, unch
 invariant prose-is-not-coverage: Only the attributes of typed blocks claim, guard or realize; a reference in prose only links
   why a sentence cannot be checked, and a claim nobody can check is not one
 
-invariant one-name: A name means one thing in a document: goals, invariants, steps, conditions and terms share one set of names
+invariant one-name: A name means one thing in a document: goals, invariants, steps, conditions, stops and terms share one set of names
+
+invariant story-claims-nothing: A walkthrough changes no other finding about its document
+  why it explains the plan, and an explanation must not be able to make a plan look complete
 
 invariant computed-states: Claimed, unclaimed and every other state of an item are computed from what is written, never written down
   why a written state goes stale the day after it is written

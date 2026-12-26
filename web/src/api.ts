@@ -582,6 +582,64 @@ export interface Trace {
   graph: number
 }
 
+/** A walkthrough with what its stops name resolved (spec 6.23). */
+export interface Walkthrough {
+  index: number
+  line: number
+  section?: string
+  title?: string
+  stops: Stop[]
+  /** The steps of the lane it tells, by the step of the first lane they realize. */
+  picture?: PictureGroup[]
+  /** The steps of the picture that no walkthrough of the document tells. */
+  not_told?: StepName[]
+}
+
+export interface Stop {
+  id: string
+  text: string
+  line: number
+  says?: string
+  how?: string
+  shows: Shown[]
+  /** The steps it takes away, and what the trace then has. */
+  without?: Shown[]
+  finds?: StopFind[]
+}
+
+export interface Shown {
+  ref: string
+  /** Absent for a reference that names nothing known here. */
+  kind?: 'step' | 'goal' | 'invariant'
+  id: string
+  text?: string
+  trace?: number
+  /** The steps below that realize it, and the steps of the picture it tells. */
+  realized?: string[]
+  tells?: string[]
+  section?: string
+  from?: string
+}
+
+export interface StopFind {
+  name: string
+  item: string
+  text: string
+  meaning: string
+}
+
+export interface PictureGroup {
+  trace: number
+  id?: string
+  text?: string
+  steps: StepName[]
+}
+
+export interface StepName {
+  id: string
+  text: string
+}
+
 export interface RefView {
   ref: string
   scheme?: string
@@ -595,7 +653,8 @@ export interface RefView {
   title?: string
   url?: string
   status?: string
-  snippet?: { lang?: string; start_line?: number; text: string }
+  /** before and after are a few lines around the text. */
+  snippet?: { lang?: string; start_line?: number; text: string; before?: string; after?: string }
   warnings?: { text: string }[]
 }
 
@@ -630,6 +689,7 @@ export interface Doc {
   /** kalka_ keys changed by hand since the release: a release refuses them. */
   key_edits?: string[]
   traces: Trace[]
+  walkthroughs?: Walkthrough[]
   refs: Record<string, RefView>
   seed?: { parent?: string; parent_rel?: string; parent_title?: string }
   team?: TeamDocState

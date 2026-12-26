@@ -76,6 +76,10 @@ const (
 	StepWithoutWhy               = "step-without-why"
 	ForOffPath                   = "for-off-path"
 	ForItemEffect                = "for-item-effect"
+	StopIncomplete               = "stop-incomplete"
+	WithoutFindsNothing          = "without-finds-nothing"
+	StepsNotTold                 = "steps-not-told"
+	StopOlderThanStep            = "stop-older-than-step"
 
 	FileUnreadable          = "file-unreadable"
 	FrontmatterNotClosed    = "frontmatter-not-closed"

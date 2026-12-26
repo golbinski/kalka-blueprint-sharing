@@ -62,8 +62,8 @@ Is the block **written** the way the language wants? The language is in [languag
 | `too-many-lanes` | `SYNTAX28` | error | More than 5 lanes. A trace has 1 to 5, most abstract first; with one lane it tells a process once and has nothing to compare. |
 | `many-steps` | `SYNTAX29` | warning | More than 20 steps. |
 | `too-many-steps` | `SYNTAX30` | error | More than 40 steps. |
-| `too-many-items` | `SYNTAX31` | warning | The glossary has more than 500 terms, or the document more than 100 invariants; the rest are not read. |
-| `text-too-long` | `SYNTAX32` | warning | A text is longer than advised: a step's text or the text of a condition over 100 characters, a step's `why` over 300, the label of an edge over 40, a term's definition over 400, an invariant's statement over 300. |
+| `too-many-items` | `SYNTAX31` | warning | The glossary has more than 500 terms, the document more than 100 invariants, or a walkthrough more than 40 stops; the rest are not read. |
+| `text-too-long` | `SYNTAX32` | warning | A text is longer than advised: a step's text or the text of a condition over 100 characters, a step's `why` over 300, the label of an edge over 40, a term's definition over 400, an invariant's statement over 300, a stop's text over 100, its `says` or `how` over 400. |
 | `term-too-long` | `SYNTAX33` | error | A term is longer than 60 characters. |
 
 ## MODEL
@@ -74,12 +74,12 @@ Does what the plan **says** hold together: its names and words, the flow, the li
 
 | Rule | Id | Severity | What it means |
 |---|---|---|---|
-| `name-used-twice` | `MODEL01` | error | Two items of the document have one name: goals, invariants, trace steps, conditions and terms share one set of names, so a reference names one thing. A term clashes with an id regardless of case. |
+| `name-used-twice` | `MODEL01` | error | Two items of the document have one name: goals, invariants, trace steps, conditions, stops and terms share one set of names, so a reference names one thing. A term clashes with an id regardless of case. |
 | `names-differ-in-case` | `MODEL02` | warning | Two ids of the document, of goals, invariants, trace steps or conditions, differ only in letter case. They are two names; a reference is written in the letters of the one it means. |
 | `word-used-twice` | `MODEL03` | error | A term, form or alias is the same (ignoring case) as a term, form or alias of another entry of the document. |
-| `unknown-step` | `MODEL04` | error | `next`, `back` or `realizes` names an id that is not a step of the block, nor, for `realizes`, a goal. |
-| `unknown-goal` | `MODEL05` | error | `realizes <id>`, on a goal or a step of the first lane of a trace, names no goal of its own document; or `realizes parent#<id>` names a goal no plan node above has. `parent#<id>` names the nearest plan node above with that goal; the parent must be here. |
-| `unknown-invariant` | `MODEL06` | error | A `guards` line names an invariant that does not exist: an unknown id, `parent#<id>` that no plan node above has, or a domain that is not on the path from the pinned domain node to the root. In a story whose epic is not here, references to domains are not judged. |
+| `unknown-step` | `MODEL04` | error | `next`, `back` or `realizes` names an id that is not a step of the block, nor, for `realizes`, a goal. Or `shows` of a stop names no step, goal or invariant of the document, or `without` no step. While a trace of the document has an error, the names in stops are not judged. |
+| `unknown-goal` | `MODEL05` | error | `realizes <id>`, on a goal or a step of the first lane of a trace, names no goal of its own document; or `realizes parent#<id>` names a goal no plan node above has; or `shows parent#<id>` of a stop names neither a goal nor an invariant there. `parent#<id>` names the nearest plan node above with that goal; the parent must be here. |
+| `unknown-invariant` | `MODEL06` | error | A `guards` line, or `shows` of a stop, names an invariant that does not exist: an unknown id, `parent#<id>` that no plan node above has, or a domain that is not on the path from the pinned domain node to the root. In a story whose epic is not here, references to domains are not judged. |
 | `unknown-term` | `MODEL07` | warning | `see` names a word that is not a term of the same glossary, or of a domain above it. |
 | `changes-unknown-term` | `MODEL08` | warning | A `changes` value matches no term, form or alias of the glossary on the document's knowledge path. Not run when a document on that path is not here. |
 | `retires-unknown-item` | `MODEL09` | error | `retires` names an item the node of its `for` block does not have at the pinned version: an invariant by its id, a term by its name. |
@@ -129,6 +129,10 @@ Does what the plan **says** hold together: its names and words, the flow, the li
 |---|---|---|---|
 | `for-off-path` | `MODEL39` | error | A `for` block names a domain node that is neither on the blueprint's domain path nor a new child of a node on it; or it names a child that exists here already, off the path, which it would found a second time. A bare new child is in the blueprint's own team; one of that name in its parent's team is reported too. |
 | `for-item-effect` | `MODEL40` | note | Each item of a `for` block, labelled by what it does to the node at the pinned version: new (a name the node does not have), changes (a name it has, with the text it has now), or retires (with the text it removes). |
+| `stop-incomplete` | `MODEL41` | warning | A stop of a walkthrough has no `says`, or shows nothing. |
+| `without-finds-nothing` | `MODEL42` | warning | `without` of a stop takes steps away, and the trace then has no divergence and no unguarded invariant that it does not have with them. Not run while a trace of the document has an error. |
+| `steps-not-told` | `MODEL43` | note | No walkthrough of the document tells these steps. It looks at the lowest lane from which a stop shows a step; a step is told when a stop shows it, or shows a step that it realizes, directly or through others. A step with `change removed` does not count, and a trace that no walkthrough shows a step of gets no note. |
+| `stop-older-than-step` | `MODEL44` | note | Only with `kalka check --base <commit>`: a step that a stop names in `shows` or `without` changed since that commit, in its text or a line other than `ref`, and the stop did not. |
 
 ## DOC
 

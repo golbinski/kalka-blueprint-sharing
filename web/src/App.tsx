@@ -22,6 +22,7 @@ import { blocking } from './diag'
 import { Review } from './Review'
 import { Blueprints, PreBacklog, Setup } from './Views'
 import { JoinScreen } from './Join'
+import { WalkthroughPage } from './Walkthrough'
 import { TracePage } from './Trace'
 import { DomainsPage, TeamPage } from './Team'
 import { Switcher } from './Switcher'
@@ -87,7 +88,7 @@ export function App({ viewer }: { viewer?: Viewer }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [graphKey])
   const docPath =
-    route.view === 'doc' || route.view === 'trace'
+    route.view === 'doc' || route.view === 'trace' || route.view === 'walkthrough'
       ? route.path
       : route.view === 'graph'
         ? (route.path ?? (graphRel?.key === graphKey ? graphRel.rel : ''))
@@ -273,7 +274,7 @@ export function App({ viewer }: { viewer?: Viewer }) {
       settings: 'Settings',
       join: 'Join a team',
     }
-    const what = doc && (route.view === 'doc' || route.view === 'trace' || route.view === 'graph') ? doc.title : (view[route.view] ?? '')
+    const what = doc && (route.view === 'doc' || route.view === 'trace' || route.view === 'walkthrough' || route.view === 'graph') ? doc.title : (view[route.view] ?? '')
     document.title = what ? `${what} · kalka` : 'kalka'
   }, [route.view, doc])
 
@@ -304,7 +305,7 @@ export function App({ viewer }: { viewer?: Viewer }) {
   if (!status) return <div className="page muted">Loading…</div>
   if (status.setup) return <Setup status={status} />
 
-  const inDoc = route.view === 'doc' || route.view === 'trace' || route.view === 'graph'
+  const inDoc = route.view === 'doc' || route.view === 'trace' || route.view === 'walkthrough' || route.view === 'graph'
   const personal = scope === PERSONAL || !!project
   // In a document, the section it belongs to stays highlighted (sectionOf).
   const active = activeSection(route.view, doc)
@@ -419,6 +420,7 @@ export function App({ viewer }: { viewer?: Viewer }) {
             )}
             {route.view === 'graph' && doc && <GraphPage doc={doc} />}
             {route.view === 'trace' && doc && <TracePage doc={doc} index={route.index} nodeId={route.node} reload={loadDoc} />}
+            {route.view === 'walkthrough' && doc && <WalkthroughPage doc={doc} index={route.index} stop={route.stop} reload={loadDoc} />}
           </div>
         )}
         {route.view === 'list' && scope && <Blueprints list={list} status={status} scope={scope} team={team} reload={loadList} issues={issues} />}

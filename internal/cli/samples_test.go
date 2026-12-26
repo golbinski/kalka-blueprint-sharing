@@ -118,12 +118,12 @@ func TestSamples(t *testing.T) {
 }
 
 // The samples of real projects give exactly the findings their READMEs speak
-// of, and the Seastar one what its README tells the reader to try.
+// of, and a step taken out of the Seastar one is missed where it is needed.
 func TestRealSamples(t *testing.T) {
 	root := filepath.Join("..", "..", "samples")
-	said := func(dir string) string {
+	said := func(dir string, want int) string {
 		var out, errb bytes.Buffer
-		if code := Run([]string{"check", dir}, nil, &out, &errb); code != checkClean {
+		if code := Run([]string{"check", dir}, nil, &out, &errb); code != want {
 			t.Errorf("%s: exit %d: %s", dir, code, errb.String())
 		}
 		lines := strings.Split(strings.TrimSpace(out.String()), "\n")
@@ -140,7 +140,7 @@ func TestRealSamples(t *testing.T) {
 		"agnesse": "run-a-parallel-suite.md:42: divergence: step C6: unestablished quiet: not true on C1 → C2 → C4 → C5 → C6\n" +
 			"run-a-parallel-suite.md:66: divergence: step S4: unestablished settled: not true on S1 → S3 → S4",
 	} {
-		if got := said(filepath.Join(root, dir)); got != want {
+		if got := said(filepath.Join(root, dir), checkClean); got != want {
 			t.Errorf("%s:\n%s\nwant\n%s", dir, got, want)
 		}
 	}
@@ -160,9 +160,27 @@ func TestRealSamples(t *testing.T) {
 	if err := os.WriteFile(file, []byte(text), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	want := "sleep-when-idle.md:69: divergence: step C8: unestablished empty: not true on C1 → C3 → C4 → C5 → C9 → back C1 → C3 → C4 → C5 → C7 → C8"
-	if got := said(broken); !strings.Contains(got, want) {
-		t.Errorf("without C6:\n%s\nwant\n%s", got, want)
+	// The stops that tell of the step no longer have it.
+	got := said(broken, checkErrors)
+	for _, want := range []string{
+		"sleep-when-idle.md:69: divergence: step C8: unestablished empty: not true on C1 → C3 → C4 → C5 → C9 → back C1 → C3 → C4 → C5 → C7 → C8",
+		"stop W6: shows C6, which is no step, goal or invariant of this document",
+		"stop V1: shows C6, which is no step, goal or invariant of this document",
+		"stop V3: without names C6, which is not a step of this document",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("without C6:\n%s\nwant\n%s", got, want)
+		}
+	}
+	if n := strings.Count(got, ": error: "); n != 3 {
+		t.Errorf("%d errors:\n%s", n, got)
+	}
+
+	// The one step that no stop tells is said on request.
+	var out, errb bytes.Buffer
+	Run([]string{"check", "--verbose", filepath.Join(root, "seastar")}, nil, &out, &errb)
+	if s := out.String(); strings.Count(s, "steps-not-told") != 1 || !strings.Contains(s, "no walkthrough tells C2;") {
+		t.Errorf("--verbose:\n%s", s)
 	}
 }
 

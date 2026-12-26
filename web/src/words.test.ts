@@ -6,13 +6,14 @@ import words from '../../testdata/language/words.json'
 import type { Divergence } from './api'
 import page from '../../docs/guide/read-a-trace.md?raw'
 import { findingText } from './traceCard'
-import { attentionText, CHANGE, CLASSES, KEYWORDS, READING, tally } from './words'
+import { attentionText, BLOCKS, CHANGE, CLASSES, KEYWORDS, READING, tally } from './words'
 
 describe('the words of the language', () => {
   it('has every keyword and class of the program, and no other', () => {
     expect(Object.keys(KEYWORDS).sort()).toEqual([...words.keywords].sort())
     expect(Object.keys(CHANGE).sort()).toEqual([...words.change].sort())
     expect(CLASSES).toEqual(words.classes)
+    expect([...BLOCKS].sort()).toEqual([...words.blocks].sort())
   })
 
   it('says a finding as kalka check does', () => {

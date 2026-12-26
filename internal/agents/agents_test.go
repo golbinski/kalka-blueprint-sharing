@@ -56,10 +56,10 @@ func must(t *testing.T, err error) {
 
 const (
 	whole = ".claude-plugin/marketplace.json plugins/kalka/.claude-plugin/plugin.json plugins/kalka/.plugin/plugin.json " +
-		"plugins/kalka/skills/kalka-review/SKILL.md plugins/kalka/skills/kalka/SKILL.md"
+		"plugins/kalka/skills/kalka-review/SKILL.md plugins/kalka/skills/kalka-walkthrough/SKILL.md plugins/kalka/skills/kalka/SKILL.md"
 	withHooks = ".claude-plugin/marketplace.json plugins/kalka/.claude-plugin/plugin.json plugins/kalka/.plugin/plugin.json " +
 		"plugins/kalka/hooks/copilot.json plugins/kalka/hooks/hooks.json " +
-		"plugins/kalka/skills/kalka-review/SKILL.md plugins/kalka/skills/kalka/SKILL.md"
+		"plugins/kalka/skills/kalka-review/SKILL.md plugins/kalka/skills/kalka-walkthrough/SKILL.md plugins/kalka/skills/kalka/SKILL.md"
 )
 
 // kalka: kalka.agents#asked-first, kalka.agents#own-commands

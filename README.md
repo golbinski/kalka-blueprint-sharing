@@ -15,6 +15,10 @@ plan in a few minutes, and every page with examples you can edit.
 **[See it on real code](https://golbinski.github.io/kalka/view/?repo=golbinski/kalka&path=samples/seastar)**:
 the plans of a real project, in your browser, with nothing to install.
 
+**[Let a plan explain itself](https://golbinski.github.io/kalka/view/?repo=golbinski/kalka&path=samples/seastar#/walkthrough/sleep-when-idle.md/1)**:
+why a thread can miss a message while it falls asleep, told in nine stops,
+each with its code one click away.
+
 *Kalka* is Polish for tracing paper.
 
 > **Status:** pre-1.0. It runs on Windows, macOS and Linux. Until version 1

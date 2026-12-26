@@ -13,6 +13,10 @@ type Snippet struct {
 	Lang      string `json:"lang,omitempty"`
 	StartLine int    `json:"start_line,omitempty"`
 	Text      string `json:"text"`
+	// Before and After are a few lines around it, for who shows the text
+	// in its place; StartLine is the first line of Text.
+	Before string `json:"before,omitempty"`
+	After  string `json:"after,omitempty"`
 }
 
 // Warning is a note about a resolved reference, e.g. that it is stale.

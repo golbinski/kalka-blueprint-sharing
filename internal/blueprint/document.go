@@ -132,6 +132,8 @@ type Document struct {
 	retires    []Retire
 	fors       []Retire
 	goals      []Goal
+	// walkthroughs explain the traces and claim nothing (spec 6.23).
+	walkthroughs []Walkthrough
 	// runs is the body's prose, where glossary terms are matched.
 	runs []textRun
 }
@@ -267,6 +269,7 @@ func Parse(data []byte) (*Document, error) {
 	d.buildGlossary(fences)
 	d.buildInvariants(fences)
 	d.buildGoals(fences)
+	d.buildWalkthroughs(fences)
 	d.nameProblems()
 
 	if !d.hasLog && !logAppendable(d.pre) {
@@ -740,7 +743,7 @@ func (d *Document) Reparse() (*Document, error) { return Parse(d.Bytes()) }
 
 // nameTwice is the message of a name used a second time (name-used-twice).
 func nameTwice(name string, first int) string {
-	return fmt.Sprintf("%s is already a name in this document (line %d); goals, invariants, trace steps, conditions and terms share one set of names, so a reference names one thing: give this one another name", name, first)
+	return fmt.Sprintf("%s is already a name in this document (line %d); goals, invariants, trace steps, conditions, stops and terms share one set of names, so a reference names one thing: give this one another name", name, first)
 }
 
 // CaseHint ends the message of a name nothing has, when one of names is the
@@ -779,7 +782,7 @@ func (d *Document) InvariantIDs() iter.Seq[string] {
 
 // nameProblems reports a name used by two kinds of item, or by steps or
 // conditions of two trace blocks (name-used-twice): goals, invariants, steps,
-// conditions and terms share one set of names in a document. Twice within one
+// conditions, stops and terms share one set of names in a document. Twice within one
 // kind is reported where the block is read (and within one trace block by
 // name-used-twice). A term clashes with an id regardless of case, as terms
 // match. Two ids that differ only in case are two names, and a warning
@@ -802,6 +805,11 @@ func (d *Document) nameProblems() {
 		}
 		for _, c := range t.Conditions {
 			uses = append(uses, use{c.Name, "condition", t.Index, c.Line})
+		}
+	}
+	for _, w := range d.walkthroughs {
+		for _, s := range w.Stops {
+			uses = append(uses, use{s.ID, "stop", -1, s.Line})
 		}
 	}
 	for _, t := range d.glossary {

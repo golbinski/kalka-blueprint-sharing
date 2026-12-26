@@ -38,8 +38,10 @@ type checkFile struct {
 	File        string       `json:"file"`
 	Diagnostics []bp.Problem `json:"diagnostics"`
 	Traces      []traceInfo  `json:"traces,omitempty"`
-	missing     bool         // there is no such file
-	kalka       bool         // it has a kalka_ key or a typed block
+	// Walkthroughs are the stories told of them, with what each stop finds.
+	Walkthroughs []check.Walkthrough `json:"walkthroughs,omitempty"`
+	missing      bool                // there is no such file
+	kalka        bool                // it has a kalka_ key or a typed block
 }
 
 // counts are the diagnostics by severity (spec 6.17).
@@ -163,7 +165,7 @@ func cmdCheck(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	strict := fs.Bool("strict", false, "warnings fail as errors do")
 	withPlugins := fs.Bool("with-plugins", false, "resolve reference targets with the installed plugins")
 	domain := fs.String("domain", "", "a document or a folder to read domain versions and plan nodes from (default the local folder)")
-	base := fs.String("base", "", "a commit: also say what changed since in the domains a project folder's plans use (needs git)")
+	base := fs.String("base", "", "a commit: also say what changed since in the domains a project folder's plans use, and in the steps their walkthroughs show (needs git)")
 	hook := fs.Bool("hook", false, "after an agent's edit: read the tool's JSON from standard input and tell the agent the errors of the file")
 	paths, err := parseInterspersed(fs, args)
 	if err != nil {
@@ -186,18 +188,21 @@ func cmdCheck(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	}
 	folder := checkFolder(*domain, files)
 	opt := check.Options{Domains: folder.Tree(), Docs: folder}
+	was := func(string) *bp.Document { return nil }
 	if *base != "" {
 		roots := paths
 		if *domain != "" {
 			roots = append([]string{*domain}, paths...)
 		}
-		dir, err := baseTree(*base, roots)
+		dir, at, err := baseTree(*base, roots)
 		if err != nil {
 			fmt.Fprintln(stderr, "check: --base:", err)
 			return checkUsage
 		}
 		defer os.RemoveAll(dir)
-		opt.Base, opt.BaseName = docfolder.New(dir).Tree(), *base
+		before := docfolder.New(dir)
+		opt.Base, opt.BaseName = before.Tree(), *base
+		was = func(path string) *bp.Document { return wasAt(path, at, before) }
 	}
 	if *withPlugins {
 		dir, _ := config.Dir()
@@ -206,10 +211,11 @@ func cmdCheck(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	out := checkOutput{Kalka: version, Files: []checkFile{}}
 	var said check.Printed
 	for _, f := range files {
+		opt.Was = was(f)
 		cf := checkPath(f, opt)
 		for _, p := range cf.Diagnostics {
 			out.Summary.add(p)
-			if *asJSON || (p.Severity == bp.Note && !*verbose && !(*base != "" && p.Rule == rules.DomainNewer)) {
+			if *asJSON || (p.Severity == bp.Note && !*verbose && !(*base != "" && (p.Rule == rules.DomainNewer || p.Rule == rules.StopOlderThanStep))) {
 				continue
 			}
 			said.Problem(stdout, f, p)
@@ -309,7 +315,7 @@ func checkPath(path string, opt check.Options) checkFile {
 		return cf
 	}
 	res := check.Document(doc, opt)
-	cf.Diagnostics = res.Problems
+	cf.Diagnostics, cf.Walkthroughs = res.Problems, res.Walkthroughs
 	for i, t := range doc.Traces() {
 		ti := traceInfo{Index: t.Index, Line: t.Line, Section: t.Section, Title: t.Title, Valid: t.Valid(),
 			Lanes: t.Lanes, Nodes: len(t.Nodes), Divergences: res.Divergences[i]}

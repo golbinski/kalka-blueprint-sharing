@@ -142,6 +142,14 @@ var (
 			{name: "change", typ: kwEnum, values: []string{ChangeNew, ChangeModified, ChangeRemoved}},
 		}},
 	}}
+	walkthroughLang = &blockLang{info: WalkthroughInfo, headers: []header{
+		{name: "stop", kind: hdrItem, attrs: []keyword{
+			{name: "says", typ: kwText},
+			{name: "shows", typ: kwRef, many: true},
+			{name: "how", typ: kwText},
+			{name: "without", typ: kwRef, many: true},
+		}},
+	}}
 )
 
 // langAttr is one attribute line.
@@ -450,6 +458,8 @@ func (p *langParser) example() string {
 		return "invariant I1: <what must hold>"
 	case GoalsInfo:
 		return "goal G1: <the outcome>"
+	case WalkthroughInfo:
+		return "stop W1: <what happens>"
 	}
 	return "step B1: <what happens>"
 }

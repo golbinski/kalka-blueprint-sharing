@@ -10,12 +10,13 @@ Sessions that are open see it after a restart. In the app it is *Settings*, *Age
 
 ## 1. What an agent gets
 
-Two skills. An agent sees their descriptions, and reads a skill when it needs it.
+Three skills. An agent sees their descriptions, and reads a skill when it needs it.
 
 | Skill | What for |
 |---|---|
 | `kalka` | The agent guide: write, check and implement a plan |
 | `kalka-review` | Review a plan, when you ask for it |
+| `kalka-walkthrough` | [Explain a plan or a piece of code step by step](guide/walkthrough.md), when you ask to be walked through it |
 
 They call `kalka`, so it has to be on your `PATH`. On Windows the installer sees to that; on macOS it needs a link ([install.md](install.md#macos)). Without it kalka connects all the same and says what to do.
 

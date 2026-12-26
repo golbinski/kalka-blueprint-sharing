@@ -47,7 +47,7 @@ Decisions taken where the design left a choice, with the reason.
 4. **One "can't check" per document.** When the referenced domain version is not held, a single unchecked diagnostic (`domain-not-here`, DOC24) names the version and the rules not run, instead of one per reference.
 5. **Snapshots first, then a live file.** A domain version is read from its snapshot (6.19); the live domain document is used when it holds that release's plan, or, with no release entries at all, when its `kalka_version:` matches, so a repository holding only the live file can be checked in CI (12.4).
 6. **No check of a term's context against the Scope section.** Reading the Scope section would mean interpreting prose, which 6.14 rules out. A later version may add a typed `scope` key.
-7. **Invariant ids are free-form** like trace node ids, with `I1`, `I2`… advised, so a team can keep ids it already uses. They share one set of names with the document's goals, trace steps, conditions and terms, so a clash is an error (`name-used-twice`, MODEL01).
+7. **Invariant ids are free-form** like trace node ids, with `I1`, `I2`… advised, so a team can keep ids it already uses. They share one set of names with the document's goals, trace steps, conditions, stops and terms, so a clash is an error (`name-used-twice`, MODEL01).
 8. **Prose is never coverage.** A goal, invariant or step named in prose is linked and hovers like any reference, but claims, guards and realizes nothing; only typed blocks do (6.14).
 9. **Glossary matching in the browser.** The app links terms in the rendered page with its own matcher; `kalka check` uses the Go matcher. Both are run over the same corpus (`testdata/glossary/corpus.json`) in the Go and the web tests, which must give the same matches.
 10. **Doctor exit codes** follow `check`: 0 ok, 2 warnings only, 1 a failure.
@@ -96,6 +96,10 @@ Decisions taken where the design left a choice, with the reason.
 50. **kalka view in the browser has no server.** The page is static, and kalka runs in it. A server would see which plans people read, cost money, and need someone to look after it. The price is a download, which a limit in the build holds.
 51. **The page does not compare a file with the default branch.** The plugin says when the lines changed since `base_sha`. That takes two or more requests for each reference, and GitHub gives a visitor 60 an hour. The commit is shown beside the lines instead.
 52. **The page and `kalka view` share everything but the way they ask.** One package reads a folder from GitHub; the browser asks with its own `fetch`, because Go's HTTP client would add a third to the download, and the command with `gh` or over HTTP. No answer of kalka is written a second time for the page.
+53. **A walkthrough is a block, not a document.** It explains one plan, so it is shared, reviewed and released with it, and cannot stay behind on its own.
+54. **A walkthrough changes the plan's version, like every other text.** What was approved is what was read. An approval that lives on under a new story would say something nobody read.
+55. **A stop cannot show a step of another plan.** The language has no such reference, and a trace is complete in itself. The story can name the other plan in words.
+56. **No walkthrough is made up for a plan that has none.** One drawn from the steps would read them aloud, and nobody would have asked whether it is a good story.
 
 ### Future work
 

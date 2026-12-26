@@ -10,7 +10,7 @@ import { ExportButton, IssueChip, IssueParents } from './Issue'
 import { loadCollapsed, NARROW, railHref, saveCollapsed, type DocView } from './rail'
 import { blueprintRows, SECTION_KIND, SECTION_LABEL, sectionOf, type Section } from './section'
 import { PERSONAL, PROJECT } from './scope'
-import { docHref, graphHref, scopeHref, scrollWithin, traceHref, type ScopedView } from './util'
+import { docHref, graphHref, scopeHref, scrollWithin, traceHref, walkthroughHref, type ScopedView } from './util'
 
 /** SectionsNav is the top bar's sections; active is activeSection's answer. */
 export function SectionsNav({ scope, personal, active, needs, project = false }: { scope: string; personal: boolean; active: string; needs: number; project?: boolean }) {
@@ -92,6 +92,11 @@ export function DocBar({ doc, scope, view, traceIndex, reload }: { doc: Doc; sco
         <a className={view === 'graph' ? 'active' : ''} href={graphHref(doc)}>
           Graph
         </a>
+        {!!doc.walkthroughs?.length && (
+          <a className={view === 'walkthrough' ? 'active' : ''} href={view === 'walkthrough' ? location.hash : walkthroughHref(doc.rel, 0)}>
+            Walkthrough
+          </a>
+        )}
       </div>
     </nav>
   )

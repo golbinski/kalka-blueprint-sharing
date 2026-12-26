@@ -6,42 +6,20 @@ Four small sets of plans about code that people use. Each opens in your browser,
 |---|---|
 | [Healthchecks](https://golbinski.github.io/kalka/view/?repo=golbinski/kalka&path=samples/healthchecks) | A change that was really made, and undone a year later. kalka finds in its plan what went wrong. Start here: it is small. |
 | [CertMagic](https://golbinski.github.io/kalka/view/?repo=golbinski/kalka&path=samples/certmagic) | A step that can stop halfway, and the question `kalka what-if` asks about it. |
-| [Seastar](https://golbinski.github.io/kalka/view/?repo=golbinski/kalka&path=samples/seastar) | A complex system, where several plans keep one rule together. |
+| [Seastar](https://golbinski.github.io/kalka/view/?repo=golbinski/kalka&path=samples/seastar) | A complex system, where several plans keep one rule together. It has a walkthrough. |
 | [AgNesse](https://golbinski.github.io/kalka/view/?repo=golbinski/kalka&path=samples/agnesse) | Two gaps in code as it is today. |
 
 They were written from the projects' public code. The projects' authors did not write or review them.
 
-## Take a step away
+## Let one explain itself
 
-In Seastar each thread sleeps when it has no work. Before it sleeps, it looks once more for messages, and that is step C6. What if somebody removes it, because it looks like a repetition?
+In Seastar each thread, called a shard, sleeps when it has no work. Other shards send it messages. What if one comes just while it falls asleep?
 
-In a clone of [kalka's repository](https://github.com/golbinski/kalka), delete C6 from `samples/seastar/sleep-when-idle.md`, and let C5 go to C7:
+[How a shard falls asleep](https://golbinski.github.io/kalka/view/?repo=golbinski/kalka&path=samples/seastar#/walkthrough/sleep-when-idle.md/1) tells it in nine stops. Read a stop, press *Next*, and choose *Show me how* where you want to see the code.
 
-```diff
-   ensures seen: whoever sends from now on sees the mark
--  next C6: done
-+  next C7: done
-   next C9: another shard is doing this now
--step C6: Look for messages once more
--  realizes B3
--  ref gh:src/core/reactor.cc#L3082-L3087
--  requires seen
--  ensures empty: no message came before the mark was seen
--  guards shards#S1
--  next C7: there is none
--  next C9: there is one
- step C7: Ask the other sources of work if the shard may sleep
-```
+The second story is about the message that comes just then. Its last stop takes a step away: before a shard sleeps, it looks once more for messages. What if somebody removes that, because it looks like a repetition? kalka shows it at the stop: the shard sleeps, and on that route nobody made sure that no message is waiting.
 
-```console
-$ kalka check samples/seastar
-samples/seastar/run-on-another-shard.md:33: divergence: step C2: implementation-only: realizes no step above
-samples/seastar/run-on-another-shard.md:43: divergence: step C4: implementation-only: realizes no step above
-samples/seastar/sleep-when-idle.md:69: divergence: step C8: unestablished empty: not true on C1 → C3 → C4 → C5 → C9 → back C1 → C3 → C4 → C5 → C7 → C8
-6 files checked: 3 divergences
-```
-
-The first two were there before. The third is new: C8 sleeps, and on that route nobody made sure that no message is waiting.
+A walkthrough is written into the plan. [Explain it step by step](walkthrough.md) says how to get one for your own.
 
 ## More to read
 

@@ -63,8 +63,11 @@ type DocView struct {
 	KeyEdits []string          `json:"key_edits,omitempty"`
 	// Traces are the body's trace blocks; Refs the references in them, as
 	// the reader's plugins resolved them.
-	Traces []TraceView                `json:"traces"`
-	Refs   map[string]resolve.RefView `json:"refs"`
+	Traces []TraceView `json:"traces"`
+	// Walkthroughs are its walkthroughs, with what their stops name
+	// resolved (spec 6.23).
+	Walkthroughs []check.Walkthrough        `json:"walkthroughs,omitempty"`
+	Refs         map[string]resolve.RefView `json:"refs"`
 	// Seed is set for a document with status: seed (spec 6.11).
 	Seed *SeedInfo `json:"seed,omitempty"`
 	// Team is set for a document published to a team (spec 20).
@@ -255,6 +258,7 @@ func (d *Node) docView(_ context.Context, path string, doc *bp.Document, snapsho
 		v.Scope, v.Role, v.Self, v.Mismatch = ScopeProject, RoleReader, "", ""
 	}
 	rel := v.Rel
+	v.Walkthroughs = res.Walkthroughs
 	v.Traces, v.Refs = d.refViews(doc, res.Divergences, func() { d.bus.Publish(BusEvent{Type: "refs", Data: map[string]string{"path": rel}}) })
 	v.LogLead = strings.TrimSpace(bp.Normalize(strings.Join(doc.Lead(), "")))
 

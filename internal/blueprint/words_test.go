@@ -22,15 +22,16 @@ func TestWordsOfTheLanguage(t *testing.T) {
 		t.Fatal(err)
 	}
 	var file struct {
-		Keywords, Change []string
-		Classes          map[string]string
+		Blocks, Keywords, Change []string
+		Classes                  map[string]string
 	}
 	if err := json.Unmarshal(raw, &file); err != nil {
 		t.Fatal(err)
 	}
 
+	same(t, "blocks", file.Blocks, Kinds)
 	var keywords, change []string
-	for _, l := range []*blockLang{glossaryLang, invariantsLang, goalsLang, traceLang} {
+	for _, l := range []*blockLang{glossaryLang, invariantsLang, goalsLang, traceLang, walkthroughLang} {
 		keywords = append(append(keywords, l.headerNames()...), l.attrNames()...)
 		for _, h := range l.headers {
 			if a := h.attr("change"); a != nil {

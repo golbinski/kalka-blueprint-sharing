@@ -105,6 +105,7 @@ sig Invariant { holder: one Holder, id: one Id, stmt: one Text, for: lone Node,
                 mentions: set Term }        -- by a word that is no alias; given by the matcher
 sig Goal      { holder: one Plan, id: one Id, realizes: set Goal }
 sig Retire    { holder: one Plan, target: one Node, item: one (Term + Invariant) }
+sig Stop      { holder: one Holder, id: one Id }        -- of a walkthrough; it claims nothing (K18)
 fact { all t: Term | t.aliases in t.words
        (Term + Invariant).for only on items of a Plan }
 ```
@@ -126,7 +127,7 @@ fun effective[p: Holder]         = visibleInvariants[p]
 
 ```text
 word_used_twice           all disj s, t: Term | s.holder = t.holder implies no s.words & t.words
-name_used_twice_item      within a holder, no two of Goal, Invariant, Step, Cond have one id,
+name_used_twice_item      within a holder, no two of Goal, Invariant, Step, Cond, Stop have one id,
                           and no id i of them has word[i] in some Term.words
                           (two steps of one block: name_used_twice_step)
 term_redefined            all t: Term | no t.for implies
@@ -428,6 +429,10 @@ The model names a few things the documents leave implicit:
 | `step-without-why` | `MODEL38` | warning | model | Section 5, warnings. |
 | `for-off-path` | `MODEL39` | error | model | Section 4, facts. |
 | `for-item-effect` | `MODEL40` | note | model | Section 4, computed. |
+| `stop-incomplete` | `MODEL41` | warning | model | A stop with no `says` or no `shows`. No other definition reads a stop (K18). |
+| `without-finds-nothing` | `MODEL42` | warning | model | K18: the records of the trace with the steps removed, less those of the trace, are none. |
+| `steps-not-told` | `MODEL43` | note | model | K18: the live steps of the lane told that are shown by no stop and realize no shown step (in R⁺). |
+| `stop-older-than-step` | `MODEL44` | note | administrative | Compares two versions of the document (`kalka check --base`). |
 | `file-unreadable` | `DOC01` | blocking | administrative | The body or its review log. |
 | `frontmatter-not-closed` | `DOC02` | blocking | administrative | Frontmatter. |
 | `body-not-closed` | `DOC03` | blocking | administrative | The body or its review log. |
@@ -542,6 +547,10 @@ Checked by: Go (`TestNamesCarryNoMeaning`). The condition on case is needed for 
 **K10. Conservative extension.** Removing every `x-` line, every unknown keyword and every `requires`, `ensures`, `ends` and `changes` leaves the divergences of 5.2, and partly-reached, unchanged.
 *In words:* optional keywords never change what was reported before them.
 Checked by: argued, since neither the formulas of 5.2 nor partly-reached read them. A golden file holds the results of the traces that existed before the contract keywords (`testdata/trace`). In the Alloy files the divergences are in `trace.als`, which cannot name the contract relations. Go, on random traces (`TestConservativeExtension`).
+
+**K18. A story claims nothing.** Removing every walkthrough changes no divergence and no diagnostic but those about the walkthroughs. What a stop finds with `without` S is records(trace with S removed) − records(trace), over class, step and names; it is not among the records of the trace.
+*In words:* explaining a plan never makes it look better or worse.
+Checked by: argued, since no formula of sections 3 to 6 but the one set of names reads a stop. Go, on every sample and on kalka's own design (`TestStoryClaimsNothing`, and `TestWithout` for the difference).
 
 ### Correctness of the contracts analysis
 

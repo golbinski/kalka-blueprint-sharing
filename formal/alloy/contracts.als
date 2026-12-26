@@ -12,16 +12,16 @@ fact contracts {
 
 -- name_used_twice_item reads conditions too, so it is here.
 pred name_used_twice_item {
-  no disj x, y: Goal + Invariant + Step + Cond |
+  no disj x, y: Goal + Invariant + Step + Cond + Stop |
     idOf[x] = idOf[y] and holderOf[x] = holderOf[y] and not (x + y in Step and x.(Step <: block) = y.(Step <: block))
-  no x: Goal + Invariant + Step + Cond, t: Term |
+  no x: Goal + Invariant + Step + Cond + Stop, t: Term |
     holderOf[x] = t.holder and idOf[x].word in t.words
 }
-fun holderOf[x: Goal + Invariant + Step + Cond]: set Holder {
-  x.(Goal <: holder) + x.(Invariant <: holder) + (x.(Step <: block) + x.(Cond <: block)).holder
+fun holderOf[x: Goal + Invariant + Step + Cond + Stop]: set Holder {
+  x.(Stop <: holder) + x.(Goal <: holder) + x.(Invariant <: holder) + (x.(Step <: block) + x.(Cond <: block)).holder
 }
-fun idOf[x: Goal + Invariant + Step + Cond]: set Id {
-  x.(Goal <: id) + x.(Invariant <: id) + x.(Step <: id) + x.(Cond <: id)
+fun idOf[x: Goal + Invariant + Step + Cond + Stop]: set Id {
+  x.(Stop <: id) + x.(Goal <: id) + x.(Invariant <: id) + x.(Step <: id) + x.(Cond <: id)
 }
 
 fun provides[c: Cond]: set Step { live & ensures.c }

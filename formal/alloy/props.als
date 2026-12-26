@@ -214,31 +214,31 @@ pred solves[i: Step -> Cond] {
     s->c in i iff (c.block = s.block and (no next.s implies c in assumed[s]) and all p: flow.s | stillAfter[p, c, i])
 }
 check K11_solution { valid implies solves[established] }
-  for 1 but 6 Step, 7 Id, 1 Lane, 1 Cond, 0 Term, 0 Invariant, 0 Goal, 0 Retire, 0 Use, 0 BareRef, 4 Int, 1 seq expect 0
+  for 1 but 6 Step, 7 Id, 1 Lane, 1 Cond, 0 Term, 0 Invariant, 0 Goal, 0 Retire, 0 Use, 0 BareRef, 0 Stop, 4 Int, 1 seq expect 0
 check K11_greatest { valid and solves[Sol.IN] implies Sol.IN in established }
-  for 1 but 6 Step, 7 Id, 1 Lane, 1 Cond, 0 Term, 0 Invariant, 0 Goal, 0 Retire, 0 Use, 0 BareRef, 4 Int, 1 seq expect 0
+  for 1 but 6 Step, 7 Id, 1 Lane, 1 Cond, 0 Term, 0 Invariant, 0 Goal, 0 Retire, 0 Use, 0 BareRef, 0 Stop, 4 Int, 1 seq expect 0
 run K11_not_empty { valid and solves[Sol.IN] and some Sol.IN and some back and some Step - live and some c: Cond | some ended[c] and some s: Step | not lone flow.s }
-  for 1 but 6 Step, 7 Id, 1 Lane, 1 Cond, 0 Term, 0 Invariant, 0 Goal, 0 Retire, 0 Use, 0 BareRef, 4 Int, 1 seq expect 1
+  for 1 but 6 Step, 7 Id, 1 Lane, 1 Cond, 0 Term, 0 Invariant, 0 Goal, 0 Retire, 0 Use, 0 BareRef, 0 Stop, 4 Int, 1 seq expect 1
 -- Why the greatest: a smaller one misses what holds all the way round a loop.
 run K11_smaller { valid and solves[Sol.IN] and Sol.IN != established }
-  for 1 but 6 Step, 7 Id, 1 Lane, 1 Cond, 0 Term, 0 Invariant, 0 Goal, 0 Retire, 0 Use, 0 BareRef, 4 Int, 1 seq expect 1
+  for 1 but 6 Step, 7 Id, 1 Lane, 1 Cond, 0 Term, 0 Invariant, 0 Goal, 0 Retire, 0 Use, 0 BareRef, 0 Stop, 4 Int, 1 seq expect 1
 
 ---- K16: loops only add findings ----
 
 fun straight: Step -> Step { Step <: next }  -- the routes without back
 check K16_unestablished {
   valid implies unestablishedBy[straight] in unestablished
-} for 1 but 6 Step, 7 Id, 1 Lane, 1 Cond, 0 Term, 0 Invariant, 0 Goal, 0 Retire, 0 Use, 0 BareRef, 4 Int, 1 seq expect 0
+} for 1 but 6 Step, 7 Id, 1 Lane, 1 Cond, 0 Term, 0 Invariant, 0 Goal, 0 Retire, 0 Use, 0 BareRef, 0 Stop, 4 Int, 1 seq expect 0
 check K16_partly_reached {
   valid implies partlyReachedBy[straight] in partly_reached
-} for 1 but 6 Step, 7 Id, 1 Lane, 0 Cond, 0 Term, 0 Invariant, 1 Goal, 0 Retire, 0 Use, 0 BareRef, 4 Int, 1 seq expect 0
+} for 1 but 6 Step, 7 Id, 1 Lane, 0 Cond, 0 Term, 0 Invariant, 1 Goal, 0 Retire, 0 Use, 0 BareRef, 0 Stop, 4 Int, 1 seq expect 0
 check K16_without_back {
   valid and no back implies unestablishedBy[straight] = unestablished and partlyReachedBy[straight] = partly_reached
-} for 1 but 6 Step, 8 Id, 1 Lane, 1 Cond, 0 Term, 0 Invariant, 1 Goal, 0 Retire, 0 Use, 0 BareRef, 4 Int, 1 seq expect 0
+} for 1 but 6 Step, 8 Id, 1 Lane, 1 Cond, 0 Term, 0 Invariant, 1 Goal, 0 Retire, 0 Use, 0 BareRef, 0 Stop, 4 Int, 1 seq expect 0
 run K16_unestablished_added { valid and some unestablished - unestablishedBy[straight] }
-  for 1 but 6 Step, 7 Id, 1 Lane, 1 Cond, 0 Term, 0 Invariant, 0 Goal, 0 Retire, 0 Use, 0 BareRef, 4 Int, 1 seq expect 1
+  for 1 but 6 Step, 7 Id, 1 Lane, 1 Cond, 0 Term, 0 Invariant, 0 Goal, 0 Retire, 0 Use, 0 BareRef, 0 Stop, 4 Int, 1 seq expect 1
 run K16_partly_reached_added { valid and some partly_reached - partlyReachedBy[straight] }
-  for 1 but 6 Step, 7 Id, 1 Lane, 0 Cond, 0 Term, 0 Invariant, 1 Goal, 0 Retire, 0 Use, 0 BareRef, 4 Int, 1 seq expect 1
+  for 1 but 6 Step, 7 Id, 1 Lane, 0 Cond, 0 Term, 0 Invariant, 1 Goal, 0 Retire, 0 Use, 0 BareRef, 0 Stop, 4 Int, 1 seq expect 1
 
 ---- K12 to K14: the hierarchy ----
 

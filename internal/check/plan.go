@@ -295,7 +295,7 @@ func planProblems(doc *bp.Document, c DomainContext, docs Docs) []bp.Problem {
 	// parent#<id> with no parent (parent-reference-without-parent); a goal
 	// parent#<id> names resolves to the nearest plan node above that has it
 	// (unknown-goal when none does).
-	usesParent := len(doc.ParentRefs()) > 0
+	usesParent := len(doc.ParentRefs()) > 0 || slices.ContainsFunc(doc.StopRefs(), func(a bp.InvUse) bool { return a.Ref.IsParent() })
 	for _, c := range doc.GoalClaims() {
 		ref, ok := bp.ParseInvRef(c.Ref)
 		if !ok || !ref.IsParent() {

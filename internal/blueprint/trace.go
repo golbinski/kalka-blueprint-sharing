@@ -115,6 +115,8 @@ type TraceNode struct {
 	Changes []string `json:"changes,omitempty"`
 	// Line is the file line where the node starts.
 	Line int `json:"line"`
+	// said are its text and lines but ref, to compare two versions of it.
+	said []string
 }
 
 // Live reports whether the step exists after the plan.
@@ -196,28 +198,26 @@ func (d *Document) HasNode(slug, id string) bool {
 
 // HasAnchor reports whether an entry anchor (without §) names something
 // in the body: a heading, and for slug#id a trace node, a condition, an
-// invariant or a goal under it.
+// invariant, a goal or a stop under it.
 func (d *Document) HasAnchor(anchor string) bool {
 	slug, id, hasID := strings.Cut(anchor, "#")
 	if !d.HasSection(slug) {
 		return false
 	}
-	return !hasID || d.HasNode(slug, id) || d.HasCondition(slug, id) || d.HasInvariant(slug, id) || d.HasGoal(slug, id)
+	return !hasID || d.HasNode(slug, id) || d.HasCondition(slug, id) || d.HasInvariant(slug, id) || d.HasGoal(slug, id) || d.HasStop(slug, id)
 }
 
-// fence is a typed block's fence (trace, glossary, invariants, goals),
-// found while parsing, before validation.
+// fence is a typed block's fence (Kinds), found while parsing, before validation.
 type fence struct {
 	line   int    // file line of the opening fence
 	info   string // the whole info string
 	raw    string // the opening fence line as written
-	word   string // its first word: trace, glossary, invariants or goals
+	word   string // its first word, one of Kinds
 	nested bool
 	source string
 }
 
-// findFences collects the typed blocks (trace, glossary, invariants,
-// goals) from a parsed
+// findFences collects the typed blocks from a parsed
 // part of the body. lineAt maps a byte offset of src to a 0-based line of
 // the part, and keep filters by that line (to leave out the review log).
 func findFences(root ast.Node, src []byte, lineAt func(int) int, base int, keep func(int) bool) []fence {
@@ -240,7 +240,7 @@ func findFences(root ast.Node, src []byte, lineAt func(int) int, base int, keep 
 			raw = strings.TrimRight(string(src[a:b]), "\r")
 		}
 		word, _, _ := strings.Cut(strings.ReplaceAll(info, "\t", " "), " ")
-		if word != TraceInfo && word != GlossaryInfo && word != InvariantsInfo && word != GoalsInfo {
+		if !slices.Contains(Kinds, word) {
 			return ast.WalkSkipChildren, nil
 		}
 		var b strings.Builder
@@ -372,7 +372,7 @@ func parseTrace(src string, fenceLine int, info, raw string, goals map[string]bo
 				continue
 			}
 			n := TraceNode{ID: it.Name, Lane: it.Section, Text: it.Text, Line: it.Line,
-				Ref: it.one("ref"), Why: it.one("why"), Change: it.one("change")}
+				Ref: it.one("ref"), Why: it.one("why"), Change: it.one("change"), said: it.said()}
 			for _, a := range it.all("next") {
 				n.Next = p.edge(n.Next, "next", n.ID, a)
 			}

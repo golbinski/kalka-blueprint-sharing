@@ -19,11 +19,20 @@ import (
 	"github.com/golbinski/kalka/skills"
 )
 
-// fences are the guide's Markdown examples, by the text that opens them.
-func fences(t *testing.T) []string {
+func skill(t *testing.T, name string) string {
+	t.Helper()
+	b, err := skills.Files.ReadFile(name + "/" + skills.FileName)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+// fences are a skill's Markdown examples.
+func fences(t *testing.T, text string) []string {
 	t.Helper()
 	var out []string
-	for _, m := range regexp.MustCompile("(?s)\n(`{4,5})markdown\n(.*?)\n(`{4,5})\n").FindAllStringSubmatch(string(skills.Guide()), -1) {
+	for _, m := range regexp.MustCompile("(?s)\n(`{4,5})markdown\n(.*?)\n(`{4,5})\n").FindAllStringSubmatch(text, -1) {
 		if m[1] != m[3] {
 			t.Fatalf("a fence of %d ends with %d", len(m[1]), len(m[3]))
 		}
@@ -34,7 +43,7 @@ func fences(t *testing.T) []string {
 
 func TestGuideExamples(t *testing.T) {
 	t.Setenv("KALKA_CONFIG_DIR", t.TempDir())
-	x := fences(t)
+	x := fences(t, string(skills.Guide()))
 	if len(x) != 4 {
 		t.Fatalf("%d examples", len(x))
 	}
@@ -70,6 +79,34 @@ func TestGuideExamples(t *testing.T) {
 	}
 }
 
+// The example of the walkthrough skill stands in a document that has the
+// trace: the one of the guide's page about an existing system.
+func TestWalkthroughSkillExample(t *testing.T) {
+	t.Setenv("KALKA_CONFIG_DIR", t.TempDir())
+	page, err := os.ReadFile(filepath.Join("..", "..", "docs", "guide", "existing-system.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan, x := fences(t, string(page)), fences(t, skill(t, "kalka-walkthrough"))
+	if len(plan) != 1 || len(x) != 1 {
+		t.Fatalf("%d plans, %d examples", len(plan), len(x))
+	}
+	file := filepath.Join(t.TempDir(), "reminders.md")
+	said := func(text string) string {
+		if err := os.WriteFile(file, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		_, out, errs := runCLI("check", file)
+		return out + errs
+	}
+	if with, before := said(plan[0]+"\n"+x[0]), said(plan[0]); with != before {
+		t.Errorf("with the example:\n%s\nwithout:\n%s", with, before)
+	}
+	if d, err := bp.Parse([]byte(plan[0] + "\n" + x[0])); err != nil || len(d.Walkthroughs()) != 1 || len(d.Walkthroughs()[0].Stops) != 1 {
+		t.Errorf("the example is no walkthrough with a stop (%v)", err)
+	}
+}
+
 // Every name the skills use exists, and every keyword is in the guide.
 func TestGuideNames(t *testing.T) {
 	raw, err := os.ReadFile(filepath.Join("..", "..", "testdata", "language", "words.json"))
@@ -84,10 +121,6 @@ func TestGuideNames(t *testing.T) {
 		t.Fatal(err)
 	}
 	guide := string(skills.Guide())
-	review, err := skills.Files.ReadFile("kalka-review/SKILL.md")
-	if err != nil {
-		t.Fatal(err)
-	}
 	var help bytes.Buffer
 	usage(&help)
 
@@ -104,7 +137,7 @@ func TestGuideNames(t *testing.T) {
 			}
 		}
 	}
-	for _, text := range []string{guide, string(review)} {
+	for _, text := range []string{guide, skill(t, "kalka-review"), skill(t, "kalka-walkthrough")} {
 		commands := regexp.MustCompile("(?:`|```sh\n)kalka ([a-z][a-z-]*)([^`\n]*)").FindAllStringSubmatch(text, -1)
 		if len(commands) < 4 {
 			t.Errorf("%d commands found", len(commands))
@@ -122,11 +155,11 @@ func TestGuideNames(t *testing.T) {
 				t.Errorf("no option %s", o)
 			}
 		}
-		// A name in code with a dash is a rule or a class of divergence.
+		// A name in code with a dash is a rule, a class of divergence or a skill.
 		for _, m := range regexp.MustCompile("`([a-z]+(?:-[a-z]+)+)`").FindAllStringSubmatch(text, -1) {
 			_, rule := rules.Lookup(m[1])
 			_, class := words.Classes[m[1]]
-			if !rule && !class && !slices.Contains([]string{"call-list"}, m[1]) {
+			if !rule && !class && !slices.Contains([]string{"call-list", "kalka-walkthrough"}, m[1]) {
 				t.Errorf("%s is neither a rule nor a class", m[1])
 			}
 		}
@@ -154,12 +187,8 @@ func TestGuideLength(t *testing.T) {
 // Each skill can be used unchanged: frontmatter with its name, that of its
 // folder, and a description.
 func TestSkillFrontmatter(t *testing.T) {
-	for _, name := range []string{"kalka", "kalka-review"} {
-		raw, err := skills.Files.ReadFile(name + "/" + skills.FileName)
-		if err != nil {
-			t.Fatal(err)
-		}
-		d, err := bp.Parse(raw)
+	for _, name := range []string{"kalka", "kalka-review", "kalka-walkthrough"} {
+		d, err := bp.Parse([]byte(skill(t, name)))
 		if err != nil || d.Blocked() {
 			t.Fatalf("%s: %v", name, err)
 		}

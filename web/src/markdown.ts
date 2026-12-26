@@ -7,6 +7,10 @@ import MarkdownIt from 'markdown-it'
 import type { Term } from './api'
 import { Matcher } from './glossary'
 import { highlightFence } from './highlight'
+import { BLOCKS } from './words'
+
+// The fences the page draws itself.
+const drawn = (kind: string) => kind === 'mermaid' || (BLOCKS as readonly string[]).includes(kind)
 
 // Fenced code is highlighted for the languages highlight.ts knows, never the
 // fences the page draws itself; hljs escapes what it returns.
@@ -14,7 +18,7 @@ const md = new MarkdownIt({
   html: false,
   linkify: false,
   typographer: false,
-  highlight: (code, info) => (['trace', 'mermaid', 'glossary', 'invariants', 'goals'].includes(info.trim().split(/\s+/)[0]) ? '' : highlightFence(code, info)),
+  highlight: (code, info) => (drawn(info.trim().split(/\s+/)[0]) ? '' : highlightFence(code, info)),
 })
 
 const safeLink = /^(https?:\/\/|#)/i
@@ -280,9 +284,9 @@ export type Part =
   | { kind: 'html'; html: string }
   | { kind: 'trace'; line: number; source: string }
   | { kind: 'mermaid'; source: string }
-  // A glossary, invariants or goals block: line and end are the file lines
+  // A glossary, invariants, goals or walkthrough block: line and end are the file lines
   // of its fences, to find what the daemon read from it.
-  | { kind: 'glossary' | 'invariants' | 'goals'; line: number; end: number; source: string }
+  | { kind: 'glossary' | 'invariants' | 'goals' | 'walkthrough'; line: number; end: number; source: string }
 
 // renderParts renders a section with its top-level ```trace and ```mermaid
 // fences cut out; line is the file line of the trace's opening fence, to
@@ -303,12 +307,12 @@ export function renderParts(src: string, firstLine: number, link?: Linker, noTit
   tokens.forEach((t, i) => {
     if (t.type !== 'fence' || t.level !== 0 || !t.map) return
     const info = t.info.trim().split(/\s+/)[0]
-    if (info !== 'trace' && info !== 'mermaid' && info !== 'glossary' && info !== 'invariants' && info !== 'goals') return
+    if (!drawn(info)) return
     flush(i)
     const line = firstLine + t.map[0]
     if (info === 'trace') out.push({ kind: 'trace', line, source: t.content })
     else if (info === 'mermaid') out.push({ kind: 'mermaid', source: t.content })
-    else out.push({ kind: info, line, end: firstLine + t.map[1] - 1, source: t.content })
+    else out.push({ kind: info as 'goals', line, end: firstLine + t.map[1] - 1, source: t.content })
     start = i + 1
   })
   flush(tokens.length)
@@ -345,15 +349,7 @@ export function plainText(src: string): string {
     }
     if (f) {
       fence = f[1]
-      out.push(
-        f[2] === 'trace'
-          ? '[trace]'
-          : f[2] === 'mermaid'
-            ? '[diagram]'
-            : f[2] === 'invariants' || f[2] === 'glossary' || f[2] === 'goals'
-              ? `[${f[2]}]`
-              : '[code]',
-      )
+      out.push(f[2] === 'mermaid' ? '[diagram]' : drawn(f[2]) ? `[${f[2]}]` : '[code]')
       continue
     }
     if (/^\s{0,3}#{1,6}\s/.test(line)) continue

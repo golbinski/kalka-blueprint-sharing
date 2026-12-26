@@ -336,6 +336,8 @@ func clean(r Result) Result {
 	}
 	if r.Snippet != nil {
 		r.Snippet.Text = text(r.Snippet.Text, maxSnippet)
+		r.Snippet.Before = text(r.Snippet.Before, maxSnippet)
+		r.Snippet.After = text(r.Snippet.After, maxSnippet)
 		r.Snippet.Lang = text(r.Snippet.Lang, 32)
 		if r.Snippet.StartLine < 0 {
 			r.Snippet.StartLine = 0

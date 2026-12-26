@@ -28,8 +28,16 @@ export const KEYWORDS = {
   ends: 'No longer true once this step is done.',
   changes: 'A glossary term this step modifies.',
   change: 'What the plan does to this step.',
+  stop: 'One place on a walkthrough, with a line of the story.',
+  says: 'The story at this stop.',
+  shows: 'What the stop is about: a step, a goal or an invariant.',
+  how: 'A sentence to read beside the code.',
+  without: 'A step taken away, to show what then goes wrong.',
 } as const
 export type Keyword = keyof typeof KEYWORDS
+
+/** BLOCKS are the kinds of block that the language has. */
+export const BLOCKS = ['goals', 'invariants', 'glossary', 'trace', 'walkthrough'] as const
 
 /** CHANGE is what each value of `change` says. */
 export const CHANGE = {

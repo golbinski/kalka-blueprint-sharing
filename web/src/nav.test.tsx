@@ -135,6 +135,7 @@ describe('a domain document', () => {
   })
   it('also from its trace, and highlights nothing while the document loads', () => {
     expect(activeSection('trace', kinds.domain.doc)).toBe('domains')
+    expect(activeSection('walkthrough', kinds.domain.doc)).toBe('domains')
     expect(activeSection('doc', null)).toBe('')
     expect(activeSection('seeds', null)).toBe('seeds')
   })

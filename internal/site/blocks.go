@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+
+	"github.com/golbinski/kalka/internal/blueprint"
 )
 
 // Block is a fenced block of a page.
@@ -20,7 +22,7 @@ type Block struct {
 var (
 	fenceLine = regexp.MustCompile("^(`{3,}|~{3,})[ \t]*([a-z]*)[ \t]*$")
 	named     = regexp.MustCompile("`([A-Za-z0-9._/@-]+\\.md)`")
-	typed     = regexp.MustCompile("(?m)^`{3,}(?:goals|invariants|glossary|trace)[ \t]*$")
+	typed     = regexp.MustCompile("(?m)^`{3,}(?:" + strings.Join(blueprint.Kinds, "|") + ")[ \t]*$")
 )
 
 // Blocks are the fenced blocks of a page that start in its first column.

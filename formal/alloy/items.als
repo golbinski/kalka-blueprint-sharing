@@ -10,6 +10,7 @@ sig Invariant { holder: one Holder, id: one Id, stmt: one Text, forNode: lone No
                 mentions: set Term }
 sig Goal { holder: one Plan, id: one Id, realizes: set Goal }
 sig Retire { holder: one Plan, target: one Node, item: one (Term + Invariant) }
+sig Stop { holder: one Holder, id: one Id }  -- of a walkthrough; nothing else reads it
 sig Use { holder: one Holder, term: one Term, word: one Word }  -- use[p]: what the matcher found
 sig qualified in Use {}
 

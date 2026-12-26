@@ -122,3 +122,84 @@ func TestPinWithoutVersion(t *testing.T) {
 		})
 	}
 }
+
+// With --base, a stop whose step changed and that did not change itself is
+// named.
+func TestCheckBaseStops(t *testing.T) {
+	dir, _ := projectRepo(t)
+	run := func(args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-c", "user.name=t", "-c", "user.email=t@parcels.example", "-c", "commit.gpgsign=false", "-c", "core.autocrlf=false"}, args...)...)
+		cmd.Dir = dir
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v %s", args, err, out)
+		}
+	}
+	if err := os.CopyFS(filepath.Join(dir, "seastar"), os.DirFS(filepath.Join("..", "..", "samples", "seastar"))); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(dir, "seastar", "sleep-when-idle.md")
+	raw, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := strings.ReplaceAll(string(raw), "\r\n", "\n")
+	writeFile(t, file, text)
+	run("add", "-A")
+	run("commit", "-qm", "two")
+	named := func(file string) string {
+		t.Helper()
+		out, code := check1(t, "--domain", filepath.Join(dir, "seastar"), "--base", "HEAD", file)
+		if code != 0 {
+			t.Fatalf("%d %s", code, out)
+		}
+		var ids []string
+		for _, l := range strings.Split(out, "\n") {
+			if _, rest, ok := strings.Cut(l, "stop-older-than-step (MODEL44): stop "); ok {
+				ids = append(ids, rest)
+			}
+		}
+		return strings.Join(ids, "\n")
+	}
+	if got := named(file); got != "" {
+		t.Errorf("nothing changed: %s", got)
+	}
+	c6 := strings.Replace(text, "step C6: Look for messages once more", "step C6: Look again", 1)
+	const said = ": since HEAD, step C6 changed, which said: Look for messages once more; it now says: Look again; read the stop again"
+	writeFile(t, file, c6)
+	if got := named(file); got != "W6"+said+"\nV1"+said+"\nV3"+said {
+		t.Errorf("C6 changed: %s", got)
+	}
+	writeFile(t, file, strings.Replace(c6, "stop W6: One last look", "stop W6: A last look", 1))
+	if got := named(file); got != "V1"+said+"\nV3"+said {
+		t.Errorf("W6 changed too: %s", got)
+	}
+	// A line of the step counts, and its ref does not.
+	writeFile(t, file, strings.Replace(strings.Replace(text, "reactor.cc#L3076", "reactor.cc#L99", 1), "  requires marked\n", "", 1))
+	if got := named(file); got != "W5: since HEAD, step C5 changed, which no longer says: requires marked; read the stop again\nV2: since HEAD, step C5 changed, which no longer says: requires marked; read the stop again" {
+		t.Errorf("a line changed: %s", got)
+	}
+	// A plan without a kalka_id is known by its path; one with it, wherever it goes.
+	moved := filepath.Join(dir, "seastar", "idle.md")
+	id := strings.Replace(c6, "kalka_kind: blueprint\n", "kalka_kind: blueprint\nkalka_id: 6f1e4a8e-2b7a-4c59-9d0a-3d9f3f0a7c11\n", 1)
+	if err := os.Remove(file); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, moved, id)
+	if got := named(moved); got != "" {
+		t.Errorf("a plan that was not there: %s", got)
+	}
+	writeFile(t, file, strings.Replace(id, "Look again", "Look for messages once more", 1))
+	if err := os.Remove(moved); err != nil {
+		t.Fatal(err)
+	}
+	run("add", "-A")
+	run("commit", "-qm", "three")
+	if err := os.Remove(file); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, moved, id)
+	if got := named(moved); strings.Count(got, said) != 3 {
+		t.Errorf("a plan that moved: %s", got)
+	}
+}

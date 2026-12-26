@@ -2,6 +2,9 @@
 
 At the end you can read a trace someone else wrote, and you know what kalka's most common findings ask of you.
 
+Does the plan have a [walkthrough](walkthrough.md)? Start there: it tells the
+trace stop by stop.
+
 ## Five things to start with
 
 You need no training to start, and it gets easier as you go. A diagram helps

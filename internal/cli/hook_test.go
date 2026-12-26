@@ -108,6 +108,7 @@ func TestKalkaFile(t *testing.T) {
 		"```goals\r\ngoal G1: x\r\n```\r\n":        true,
 		"```yaml\n```goals\n```\n":                 false,
 		"```tracer\n```\n":                         false,
+		"```walkthrough\nstop W1: A\n```\n":        true,
 		"    ```trace\n":                           false,
 	} {
 		if got := kalkaFile([]byte(text)); got != want {

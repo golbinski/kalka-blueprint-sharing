@@ -128,7 +128,7 @@ func hookSays(paths []string) string {
 
 var (
 	kalkaKey   = regexp.MustCompile(`^kalka_[a-z_]+[ \t]*:`)
-	kalkaFence = regexp.MustCompile("^ {0,3}(`{3,}|~{3,})[ \t]*(goals|invariants|glossary|trace)\\b")
+	kalkaFence = regexp.MustCompile("^ {0,3}(`{3,}|~{3,})[ \t]*(" + strings.Join(bp.Kinds, "|") + ")\\b")
 	anyFence   = regexp.MustCompile("^ {0,3}(`{3,}|~{3,})")
 )
 
@@ -168,7 +168,7 @@ func kalkaFile(raw []byte) bool {
 // kalkaWord reports whether a fence could open a typed block: most
 // Markdown has none, and is done with here.
 func kalkaWord(raw []byte) bool {
-	for _, k := range []string{"goals", "invariants", "glossary", "trace"} {
+	for _, k := range bp.Kinds {
 		if bytes.Contains(raw, []byte("`"+k)) || bytes.Contains(raw, []byte("~"+k)) || bytes.Contains(raw, []byte("` "+k)) || bytes.Contains(raw, []byte("~ "+k)) {
 			return true
 		}

@@ -5,6 +5,7 @@ import { render, renderParts } from './markdown'
 import { Mermaid } from './Mermaid'
 import { RefLayer } from './refs'
 import { TraceInline } from './Trace'
+import { WalkthroughBlock } from './Walkthrough'
 import { groupEntries, oldThread, thread, versionAt } from './entries'
 import { attestedBadge, shortName } from './scope'
 import { DiagnosticsPanel } from './Diagnostics'
@@ -399,9 +400,10 @@ export function EntryCard({
 }
 
 // anchorKind is what the part after # in an anchor names.
-function anchorKind(doc: Doc, anchor: string): 'goal' | 'invariant' | 'condition' | 'step' {
+function anchorKind(doc: Doc, anchor: string): 'goal' | 'invariant' | 'condition' | 'step' | 'stop' {
   if (ownNodes(doc).some((g) => `${g.section}#${g.id}` === anchor)) return 'goal'
   if (doc.invariants.some((r) => !r.domain && `${r.section}#${r.id}` === anchor)) return 'invariant'
+  if (doc.walkthroughs?.some((w) => w.stops.some((s) => `${w.section}#${s.id}` === anchor))) return 'stop'
   return doc.traces.some((t) => (t.conditions ?? []).some((c) => `${t.section}#${c.name}` === anchor)) ? 'condition' : 'step'
 }
 
@@ -531,6 +533,7 @@ function SectionBody({ s, doc, title, onComment }: { s: Section; doc: Doc; title
         if (p.kind === 'invariants') return <InvariantBlock key={i} doc={doc} line={p.line} end={p.end} source={p.source} onComment={onComment} />
         if (p.kind === 'glossary') return <GlossaryBlock key={i} doc={doc} line={p.line} end={p.end} source={p.source} />
         if (p.kind === 'goals') return <GoalsBlock key={i} doc={doc} line={p.line} end={p.end} source={p.source} onComment={onComment} />
+        if (p.kind === 'walkthrough') return <WalkthroughBlock key={i} doc={doc} line={p.line} source={p.source} />
         const t = doc.traces.find((x) => x.line === p.line)
         if (!t)
           return (
@@ -598,6 +601,8 @@ export function Review({
     const id = new URLSearchParams(location.hash.split('?')[1] ?? '').get('at')
     const el = id ? document.getElementById(id) : null
     if (!el) return
+    const fold = el.closest('details')
+    if (fold) fold.open = true
     el.scrollIntoView({ block: 'center' })
     // Show which one was meant (from the graph, say).
     el.classList.add('flash')

@@ -47,6 +47,9 @@ type Options struct {
 	// pins without a version (spec 12.4, 14.1).
 	Base     Domains
 	BaseName string
+	// Was, when set, is the document as it was at BaseName: stop-older-than-step
+	// says which stops did not follow a change of their step.
+	Was *bp.Document
 }
 
 // approval is doc's approval state without the reasons, nil for a
@@ -68,6 +71,8 @@ type Result struct {
 	// Divergences are the trace blocks' graph divergences, by trace index
 	// (see Divergences).
 	Divergences [][]bp.Divergence
+	// Walkthroughs are the document's, with what their stops name resolved.
+	Walkthroughs []Walkthrough
 }
 
 // Document runs every rule on doc.
@@ -85,11 +90,14 @@ func Document(doc *bp.Document, o Options) Result {
 	ps = append(ps, adoptionProblems(doc, r.Context, o.Domains)...)
 	ps = append(ps, termProblems(doc, r.Glossary)...)
 	ps = append(ps, qualifyProblems(doc, r.Context, r.Glossary)...)
-	ps = append(ps, invariantProblems(doc, r.Context, o.Domains)...)
+	ps = append(ps, invariantProblems(doc, r.Context, o.Domains, doc.DomainRefs())...)
 	ps = append(ps, planProblems(doc, r.Context, o.Docs)...)
 	k := contractsIn(doc, r.Context, r.Glossary, o.Docs)
 	r.Divergences = k.divs
 	ps = append(ps, k.problems...)
+	var told []bp.Problem
+	r.Walkthroughs, told = walkthroughs(doc, r.Context, r.Glossary, r.Divergences, o)
+	ps = append(ps, told...)
 	if o.Plugins != nil {
 		ps = append(ps, refProblems(doc, o)...)
 	}

@@ -9,7 +9,7 @@ Review the plan the user names. If they name none, ask which one. Do not edit th
 
 1. **Read.** The whole file, then `kalka context <file>` for the goals and invariants that bind it.
 2. **Check.** `kalka check <file>`. If there are errors, report them first: kalka does not read a trace with an error.
-3. **Compare with the code.** Open every `ref` that exists. Does the code do what the step says? Is there a retry, guard or clean-up that the plan does not mention?
+3. **Compare with the code.** Open every `ref` that exists. Does the code do what the step says? Is there a retry, guard or clean-up that the plan does not mention? For each `stop` of a walkthrough, compare `says` and `how` with the step and its code: kalka cannot tell whether a story is true.
 4. **Judge each divergence.** Is it true, and does the plan explain it? Report only those that need a change or an answer.
 5. **Ask what if.** `kalka what-if <file>`, every step and every question. Most answers are "nothing" or "the plan covers it": leave them out.
 

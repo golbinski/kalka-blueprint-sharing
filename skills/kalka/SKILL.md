@@ -5,7 +5,7 @@ description: Write, check, review and implement kalka documents (Markdown plans 
 
 # kalka
 
-kalka is a tool for reviewing implementation plans before the code is written. A plan, a *blueprint*, is one Markdown file. kalka takes meaning only from the frontmatter and from four kinds of fenced block: `goals`, `invariants`, `glossary`, `trace`. Prose is for people. kalka compares names and follows arrows, so the same file gives the same findings everywhere; whether the plan is right is for a person to judge. It does not track progress.
+kalka is a tool for reviewing implementation plans before the code is written. A plan, a *blueprint*, is one Markdown file. kalka takes meaning only from the frontmatter and from five kinds of fenced block: `goals`, `invariants`, `glossary`, `trace`, `walkthrough`. Prose is for people. kalka compares names and follows arrows, so the same file gives the same findings everywhere; whether the plan is right is for a person to judge. It does not track progress.
 
 **After every edit to a kalka file, run `kalka check <file>` and fix the errors before you go on.** An error in a trace makes kalka skip the whole trace.
 
@@ -95,6 +95,10 @@ step C3: Put the member on the desk's call list
 - Each lane tells the *same* process. Describe the code as it is, with the retries, guards and clean-up nobody asked for. Do not leave a step out, or add a false `realizes`, to make the lanes match.
 - Step text up to 100 characters. Aim for 20 steps a block, 40 at most. Separate flows go in separate blocks, each under its own heading; comments attach to heading and step.
 - Keep a name when its text changes; never reuse a deleted name.
+
+## Walkthrough
+
+A `walkthrough` block tells one way through a trace as a story for people. Each `stop W1: text` has `says` (the story), `shows` (a step, goal or invariant; repeat it), `how` (a sentence beside the code) and `without` (a step taken away, to show what then goes wrong). It claims nothing. When you change a step that a stop names, read that stop again. Write one only when the user asks; the `kalka-walkthrough` skill says how.
 
 ## A whole plan
 

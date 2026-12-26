@@ -122,6 +122,8 @@ type InvUse struct {
 	Ref  InvRef `json:"-"`
 	Text string `json:"ref"`
 	Line int    `json:"line"`
+	// Stop is the stop of a walkthrough that shows it, "" for a guards.
+	Stop string `json:"-"`
 }
 
 // Invariants returns the invariants of the document's valid blocks, in
@@ -203,7 +205,6 @@ func (d *Document) invariantBlock(p *langParser, f fence) []Invariant {
 // with an error may hold the guard, so invariant-unguarded waits until it is
 // read.
 func (d *Document) invariantChecks() {
-	guarded := map[string]bool{}
 	for _, t := range d.traces {
 		if !t.Valid() {
 			continue
@@ -212,9 +213,6 @@ func (d *Document) invariantChecks() {
 			for _, g := range n.Guards {
 				r, _ := ParseInvRef(g)
 				r = d.ownRef(r)
-				if n.Live() {
-					guarded[r.String()] = true
-				}
 				if r.Domain == "" && d.Invariant(r.ID) == nil {
 					p := NewProblem(rules.UnknownInvariant, n.Line, fmt.Sprintf("trace %d, node %s: guards %s, which is not an invariant of this document%s", t.Index+1, n.ID, g, CaseHint(r.ID, "", d.InvariantIDs())))
 					p.Node = n.ID
@@ -223,17 +221,30 @@ func (d *Document) invariantChecks() {
 			}
 		}
 	}
+	for _, v := range d.Unguarded() {
+		by := "no trace step guards it"
+		if gone := d.GuardedBy(v.ID); len(gone) == 1 {
+			by = "only " + gone[0].Node + " guards it, and the plan removes that step"
+		} else if len(gone) > 1 {
+			by = "only " + guardNames(gone) + " guard it, and the plan removes those steps"
+		}
+		d.invProblem(rules.InvariantUnguarded, v, "%s; add guards %s to the steps that keep it true, or say in the text why none does", by, v.ID)
+	}
+}
+
+// Unguarded are the document's own invariants that no live trace step
+// guards; none where that is not known (TracesRead).
+func (d *Document) Unguarded() []Invariant {
+	if !d.TracesRead() {
+		return nil
+	}
+	var out []Invariant
 	for _, v := range d.invariants {
-		if d.TracesRead() && !guarded[v.ID] {
-			by := "no trace step guards it"
-			if gone := d.GuardedBy(v.ID); len(gone) == 1 {
-				by = "only " + gone[0].Node + " guards it, and the plan removes that step"
-			} else if len(gone) > 1 {
-				by = "only " + guardNames(gone) + " guard it, and the plan removes those steps"
-			}
-			d.invProblem(rules.InvariantUnguarded, v, "%s; add guards %s to the steps that keep it true, or say in the text why none does", by, v.ID)
+		if !slices.ContainsFunc(d.GuardedBy(v.ID), func(n TraceRefNode) bool { return !n.Removed }) {
+			out = append(out, v)
 		}
 	}
+	return out
 }
 
 // TracesRead reports whether the document has a trace and none has an

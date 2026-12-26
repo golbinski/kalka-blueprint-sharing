@@ -1,6 +1,6 @@
 # The kalka language
 
-This is the business language: what a plan or a domain *says*, in typed blocks, the fenced code blocks whose info string names a kind kalka knows (`goals`, `invariants`, `glossary`, `trace`). Everything else is prose, which kalka renders and links but never interprets. This document defines the language every typed block is written in: its lexis, its grammar, the keyword table, references, ids and anchors, one chapter per block, and the knowledge path a document reads its words from. What kalka records about a document (its `kalka_` keys, releases, approvals, proposals) is the administrative layer, in [documents.md](documents.md); `trace.md` defines the trace block in full.
+This is the business language: what a plan or a domain *says*, in typed blocks, the fenced code blocks whose info string names a kind kalka knows (`goals`, `invariants`, `glossary`, `trace`, `walkthrough`). Everything else is prose, which kalka renders and links but never interprets. This document defines the language every typed block is written in: its lexis, its grammar, the keyword table, references, ids and anchors, one chapter per block, and the knowledge path a document reads its words from. What kalka records about a document (its `kalka_` keys, releases, approvals, proposals) is the administrative layer, in [documents.md](documents.md); `trace.md` defines the trace block in full.
 
 A document names its format once, in the frontmatter: `kalka_format: 1`, covering both its `kalka_` keys and the language of its typed blocks ([documents.md](documents.md)). Absent, it is 1, the one format this kalka reads; any other value shows the typed blocks as code (`format-unknown`, DOC04). Until kalka 1.0 the format stays 1 and the language changes in place.
 
@@ -15,7 +15,7 @@ A document names its format once, in the frontmatter: `kalka_format: 1`, coverin
 
 ```ebnf
 info = kind ;
-kind = "goals" | "invariants" | "glossary" | "trace" ;
+kind = "goals" | "invariants" | "glossary" | "trace" | "walkthrough" ;
 ```
 
 - The fence names the block and nothing else. A word after the kind, such as a version, is warning `word-after-kind` (SYNTAX05), whose fix removes it; the block is read all the same.
@@ -46,7 +46,7 @@ text      = any characters, not empty ;
 ```
 
 - A header line starts in column 0; an attribute line is indented by exactly two spaces and belongs to the item above it. There is no third level (`wrong-indentation`, SYNTAX03), and an attribute with no item above it is `attribute-without-item` (SYNTAX13).
-- A line indented by four spaces continues the text just above it: an item's text, or an attribute's free text (`why`). It is joined to it with one space; line breaks are not kept, since a value is a sentence and paragraphs belong in the prose. A reference, a declaration and a section cannot be continued, and a blank line ends the text (`wrong-indentation`, SYNTAX03).
+- A line indented by four spaces continues the text just above it: an item's text, or an attribute's free text (`why`, `says`, `how`). It is joined to it with one space; line breaks are not kept, since a value is a sentence and paragraphs belong in the prose. A reference, a declaration and a section cannot be continued, and a blank line ends the text (`wrong-indentation`, SYNTAX03).
 - The keyword is the first word. Never put a colon after it: `why because`, not `why: because` (`colon-after-keyword`, SYNTAX09). Capitals are `keyword-not-lowercase` (SYNTAX08).
 - The value is the rest of the line. Free text may hold commas, colons, quotes and `#`; leading and trailing spaces are dropped. An empty value is `value-missing` (SYNTAX14).
 - A reference has no spaces (`reference-with-spaces`, SYNTAX17). A labelled reference (`next C3: queue not empty`) is a reference, `: `, and a free-text label.
@@ -68,6 +68,7 @@ text      = any characters, not empty ;
 | | `retires <term>` | declaration, in a `for` block | none |
 | `trace` | `lane <name>` | section | none |
 | | `step <id>: <text>` | item | `next*`, `back*`, `realizes*`, `ref`, `guards*`, `requires*`, `ensures*`, `ends*`, `changes*`, `why`, `change` |
+| `walkthrough` | `stop <id>: <text>` | item | `says`, `shows*`, `how`, `without*` |
 
 | Attribute | Value | Meaning |
 |---|---|---|
@@ -84,6 +85,10 @@ text      = any characters, not empty ;
 | `ends` | condition | A condition that no longer holds once the step is done, in the same form. |
 | `changes` | text | A glossary term the step modifies. |
 | `change` | `new`, `modified`, `removed` | What the plan does to the step. |
+| `says` | text | The story at this stop. |
+| `shows` | ref | What the stop is about: a step, a goal or an invariant. |
+| `how` | text | A sentence or two beside the code. |
+| `without` | ref | A step the story takes away. |
 
 ## 5. References
 
@@ -102,7 +107,7 @@ Every reference behaves the same wherever it is written, in a block or in prose:
 
 An id starts with a letter and uses letters, digits, `-` and `_`, at most 32 characters (`name-invalid`, SYNTAX16).
 
-**One set of names.** Goals, invariants, trace steps, conditions and terms share one set of names in a document, so a reference names one thing: the same name twice is `name-used-twice` (MODEL01), a term clashing with an id regardless of case (terms match regardless of case), and two steps of one trace block are `name-used-twice` (MODEL01). Two ids that differ only in letter case, `G1` and `g1`, are two names and a warning (`names-differ-in-case`, MODEL02). Names of other documents are reached by qualified references (section 5) and never clash.
+**One set of names.** Goals, invariants, trace steps, conditions, stops and terms share one set of names in a document, so a reference names one thing: the same name twice is `name-used-twice` (MODEL01), a term clashing with an id regardless of case (terms match regardless of case), and two steps of one trace block are `name-used-twice` (MODEL01). Two ids that differ only in letter case, `G1` and `g1`, are two names and a warning (`names-differ-in-case`, MODEL02). Names of other documents are reached by qualified references (section 5) and never clash.
 
 **Names, not numbers.** kalka gives no meaning to `G1` or `N1` and keeps no numbering: an id is a name like a term's. Reviewers' comments are anchored to `§<heading slug>#<id>`, so a comment stays with the name. A later release that gives the name another meaning marks the comment as written on an earlier version (`comment-on-earlier-version`, DOC42), and a reference into a domain resolves at the version it pins, so a name the domain later reuses is read as a change of that item. When a newer version of a pinned domain changes or retires an item the plan uses, the checker lists each with the text before and after (`domain-newer`, DOC26).
 
@@ -208,6 +213,36 @@ step C2: Send the hold email
 A step may also have a contract. `requires`, `ensures` and `ends` name *conditions*, local facts of the block such as `ensures returned: the loan is closed`, that a step needs, makes true or makes untrue; `changes` names a glossary term the step modifies. kalka compares the names and walks the flow: it lists a condition not established on every route or ended before it is needed, a promise no lower step provides, an invariant that mentions a changed term and is not guarded, and a goal some route misses (`trace.md`, 5.5). It never reads a condition's text.
 
 An invariant always holds; a goal holds eventually, once a step reaches it; a condition holds locally, between the step that makes it true and the steps that need it.
+
+### 7.6 walkthrough
+
+One way through a trace, told as a story for somebody who sees the system for the first time (specification 6.23). It is read one stop at a time.
+
+```walkthrough
+stop W1: Some members already have their email
+  says The job may have stopped halfway and started again. A second
+    email about the same loan would only annoy the member. So the job
+    leaves out everybody it has reminded today.
+  shows C2
+  how The filter runs before the first email goes out.
+```
+
+A walkthrough is named by the heading above it, or by the document when there is none. A document can have several, each under its own heading. `W1` and `V1` are advised forms of the ids. A stop's text has at most 100 characters advised, `says` and `how` 400 each (`text-too-long`, SYNTAX32), and a block at most 40 stops (`too-many-items`, SYNTAX31).
+
+**`shows`** names a step of any trace of the document, a goal of the document or `parent#<id>`, or an invariant in every form `guards` takes. A step above the last lane also brings the steps that realize it, for their code. A name that nothing has is `unknown-step` (MODEL04), or `unknown-goal` (MODEL05) for `parent#<id>` and `unknown-invariant` (MODEL06) for a domain's. A step of another plan cannot be named: a trace stands on its own. The story can name the other plan in words.
+
+**`without C2`** reads the trace as if C2 had `change removed`: the flow goes through it, and it does nothing (`trace.md`, 5.5). The stop then *finds* every divergence, and every `invariant-unguarded` (MODEL37), that is there without the step and not with it. Two are the same when their class, step and names are; the route does not count, and *expanded* is left out. Several `without` lines take all their steps away together. What a stop finds belongs to the stop. It is no finding about the plan: `kalka check` does not list it.
+
+**A walkthrough claims nothing.** It realizes no goal, guards no invariant and changes no divergence. Taking it out of a document changes no other finding about that document.
+
+What kalka says about a walkthrough:
+
+- `stop-incomplete` (MODEL41): a stop has no `says`, or shows nothing.
+- `without-finds-nothing` (MODEL42): the step is not needed, or the trace does not say what it is for.
+- `steps-not-told` (MODEL43), a note: the steps that no walkthrough tells.
+- `stop-older-than-step` (MODEL44), a note with `kalka check --base <commit>`: a step changed since, and the stop that names it did not.
+
+While a trace of the document has an error, its steps are not known: names in stops are then not judged. kalka cannot tell whether a story is true.
 
 ## 8. Lexical rules
 

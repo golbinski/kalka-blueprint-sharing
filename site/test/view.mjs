@@ -110,6 +110,35 @@ export async function view({ browser, at, test, trouble }) {
     assert.equal(link, at(`view/?repo=golbinski/kalka&path=samples/seastar&ref=${commit}#/trace/sleep-when-idle.md/1?node=C3`))
   })
 
+  await test('view: a walkthrough, with the keyboard only, and a link to its stop', async () => {
+    const page = await open(seastar + '&ref=main#/doc/sleep-when-idle.md', { permissions: ['clipboard-read', 'clipboard-write'], reducedMotion: 'reduce' })
+    const start = page.locator('.walk-block').first().getByRole('link', { name: 'Start' })
+    await start.focus()
+    await page.keyboard.press('Enter')
+    const heading = page.getByRole('heading', { level: 1 })
+    await heading.getByText('A shard runs out of work').waitFor()
+    const entries = await page.evaluate(() => history.length)
+    for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowRight')
+    await page.waitForFunction(() => document.activeElement?.tagName === 'H1' && location.hash.endsWith('/1/W4'))
+    assert.equal(await page.evaluate(() => history.length), entries, 'a move is no entry in the history')
+    // From the heading: the card, then the code.
+    await page.keyboard.press('Tab')
+    while (!(await page.evaluate(() => document.activeElement.textContent === 'Show me how'))) await page.keyboard.press('Tab')
+    await page.keyboard.press('Enter')
+    await page.locator('.walk-code .snippet-line.on').getByText('line 3076 of the file').waitFor()
+    assert.equal(await page.locator('.walk-code .snippet-line').count(), 7)
+    assert((await page.locator('.walk-nav').boundingBox()).y < 900, 'Next is on the screen')
+    await page.getByRole('button', { name: 'Copy link' }).click()
+    await page.getByRole('button', { name: 'Copied' }).waitFor()
+    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), at(`view/?repo=golbinski/kalka&path=samples/seastar&ref=${commit}#/walkthrough/sleep-when-idle.md/1/W4`))
+    // The last look, taken away.
+    const last = await open(seastar + '#/walkthrough/sleep-when-idle.md/2/V3')
+    await last.locator('.walk-find').getByText('unestablished empty').waitFor()
+    assert.equal(await last.locator('.walk-item.gone').innerText().then((t) => t.replace(/\s+/g, ' ')), 'C6 Taken away: Look for messages once more')
+    await page.goBack()
+    await page.locator('.walk-block').first().waitFor()
+  })
+
   await test('view: a single file, and a ref with a slash', async () => {
     const page = await open('?repo=golbinski/kalka&ref=fix/a-branch&path=samples/seastar/sleep-when-idle.md')
     await page.locator('.doc-main').waitFor()
@@ -171,7 +200,7 @@ export async function view({ browser, at, test, trouble }) {
   })
 
   await test('view: it can be used on a phone', async () => {
-    for (const address of ['', seastar, '?repo=no/repo', seastar + '#/doc/sleep-when-idle.md', seastar + '#/trace/sleep-when-idle.md/1?node=C4', seastar + '#/graph/shards-domain.md']) {
+    for (const address of ['', seastar, '?repo=no/repo', seastar + '#/doc/sleep-when-idle.md', seastar + '#/trace/sleep-when-idle.md/1?node=C4', seastar + '#/walkthrough/sleep-when-idle.md/2/V3', seastar + '#/graph/shards-domain.md']) {
       const page = await open(address, { viewport: { width: 360, height: 740 }, hasTouch: true })
       await page.locator('.source, .viewer-form, [role=alert]').first().waitFor()
       await page.waitForLoadState('networkidle')

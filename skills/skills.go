@@ -1,5 +1,5 @@
 // Package skills embeds what kalka gives to agents (spec 6.13): the agent
-// guide, and a review on request. Each is an agent skill, a folder with a
+// guide, a review on request, and how to write a walkthrough. Each is an agent skill, a folder with a
 // SKILL.md, and can be used unchanged.
 package skills
 

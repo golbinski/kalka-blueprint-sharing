@@ -24,6 +24,8 @@ const (
 	maxLines = 200
 	// headLines is shown when a reference names no lines.
 	headLines = 30
+	// aroundLines is how many lines before and after the named ones go along.
+	aroundLines = 3
 )
 
 var (
@@ -177,7 +179,18 @@ func Cut(body []byte, t Target) (*refs.Snippet, []refs.Warning) {
 	if to-from+1 > maxLines {
 		to = from + maxLines - 1
 	}
-	return &refs.Snippet{StartLine: from, Text: strings.Join(lines[from-1:to], "\n") + "\n"}, warns
+	join := func(l []string) string {
+		if len(l) == 0 {
+			return ""
+		}
+		return strings.Join(l, "\n") + "\n"
+	}
+	s := &refs.Snippet{StartLine: from, Text: join(lines[from-1 : to])}
+	if t.From > 0 {
+		s.Before = join(lines[max(0, from-1-aroundLines) : from-1])
+		s.After = join(lines[to:min(len(lines), to+aroundLines)])
+	}
+	return s, warns
 }
 
 // langs are the languages the page can highlight, by file extension.

@@ -19,6 +19,8 @@ export type Route =
   /** The graph canvas: by kalka_id in a scope, or by path for a document with none. */
   | { view: 'graph'; scope: string; id?: string; path?: string }
   | { view: 'trace'; path: string; index: number; node?: string }
+  /** index counts from 0, the address from 1. */
+  | { view: 'walkthrough'; path: string; index: number; stop?: string }
   | { view: 'settings' }
   /** Needs you: every team at once (spec 11.3). */
   | { view: 'needs' }
@@ -45,6 +47,11 @@ export function parseRoute(hash: string): Route {
     const i = rest.lastIndexOf('/')
     const index = Number(rest.slice(i + 1)) - 1
     return { view: 'trace', path: decodeURIComponent(rest.slice(0, i)), index: Number.isInteger(index) && index >= 0 ? index : 0, node: q.get('node') ?? undefined }
+  }
+  if (h.startsWith('walkthrough/')) {
+    const [path, n, stop] = h.slice(12).split('/')
+    const index = Number(n) - 1
+    return { view: 'walkthrough', path: decode(path) ?? '', index: Number.isInteger(index) && index >= 0 ? index : 0, stop: (stop && decode(stop)) || undefined }
   }
   if (h.startsWith('t/')) {
     // #/t/<scope>/<view>; a team's old waiting list is Needs you.
@@ -90,6 +97,18 @@ export function atHref(rel: string, id: string, version?: number): string {
 // counts from 1, as the view does.
 export function traceHref(rel: string, index: number): string {
   return '#/trace/' + encodeURIComponent(rel) + '/' + (index + 1)
+}
+
+// walkthroughHref names walkthrough `index` (0-based) of a blueprint, and a
+// stop of it; without one it opens at the first.
+export function walkthroughHref(rel: string, index: number, stop?: string): string {
+  return '#/walkthrough/' + encodeURIComponent(rel) + '/' + (index + 1) + (stop ? '/' + encodeURIComponent(stop) : '')
+}
+
+// moveTo changes the address without a new entry in the browser's history.
+export function moveTo(href: string) {
+  history.replaceState(null, '', href)
+  window.dispatchEvent(new Event('hashchange'))
 }
 
 export function useRoute(): Route {

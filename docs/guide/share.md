@@ -25,6 +25,13 @@ The step that waits is C5, and the route to it is in the plan:
 https://golbinski.github.io/kalka/view/?repo=example/library&path=docs/plans&ref=3f9c2a1b5d7e9f0a1c3e5b7d9f1a3c5e7b9d1f3a#/trace/nightly-tests.md/1?node=C5
 ```
 
+A plan with a [walkthrough](walkthrough.md) can be shown to somebody who never saw one. Open the view *Walkthrough* and copy the link there. It opens at the stop you were at, with the code one click away:
+
+```text
+How we remind members, from the first step:
+https://golbinski.github.io/kalka/view/?repo=example/library&path=docs/systems&ref=3f9c2a1b5d7e9f0a1c3e5b7d9f1a3c5e7b9d1f3a#/walkthrough/reminders.md/1/W1
+```
+
 ## What it cannot do
 
 - **Private repositories.** Open those on your own machine, where kalka uses your login of the `gh` program:

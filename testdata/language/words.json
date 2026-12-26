@@ -1,5 +1,6 @@
 {
-  "keywords": ["goal", "invariant", "term", "lane", "step", "for", "retires", "realizes", "why", "form", "alias", "see", "next", "back", "ref", "guards", "requires", "ensures", "ends", "changes", "change"],
+  "blocks": ["goals", "invariants", "glossary", "trace", "walkthrough"],
+  "keywords": ["goal", "invariant", "term", "lane", "step", "for", "retires", "realizes", "why", "form", "alias", "see", "next", "back", "ref", "guards", "requires", "ensures", "ends", "changes", "change", "stop", "says", "shows", "how", "without"],
   "change": ["new", "modified", "removed"],
   "classes": {
     "implementation-only": "A step below the first lane that `realizes` no step.",

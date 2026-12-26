@@ -8,7 +8,7 @@ Four projects that people use, each written down for kalka: what plans look like
 |---|---|---|
 | [healthchecks](healthchecks/README.md) | Alerts that must not be sent twice | what `kalka check` finds in a change that was really made, and undone a year later |
 | [certmagic](certmagic/README.md) | Saving a certificate and its key | the question `kalka what-if` asks about a step that can stop halfway |
-| [seastar](seastar/README.md) | Threads that sleep without missing a message | a complex system: several plans that keep one rule together |
+| [seastar](seastar/README.md) | Threads that sleep without missing a message | a complex system: several plans that keep one rule together, and a walkthrough that explains the hard part stop by stop |
 | [agnesse](agnesse/README.md) | Test runs that wait for something that never comes | two gaps found in current code, not in its history |
 
 Start with healthchecks. It is small.
@@ -18,6 +18,8 @@ Open one in the browser, with nothing to install:
 [certmagic](https://golbinski.github.io/kalka/view/?repo=golbinski/kalka&path=samples/certmagic),
 [seastar](https://golbinski.github.io/kalka/view/?repo=golbinski/kalka&path=samples/seastar),
 [agnesse](https://golbinski.github.io/kalka/view/?repo=golbinski/kalka&path=samples/agnesse).
+
+Or start with a story: [how a shard falls asleep](https://golbinski.github.io/kalka/view/?repo=golbinski/kalka&path=samples/seastar#/walkthrough/sleep-when-idle.md/1), the walkthrough of seastar.
 
 ## A lending library
 
