@@ -4033,9 +4033,14 @@ button.walk-past:hover {
   font-family: var(--mono);
   font-size: 0.88em;
 }
+/* A long name stands above its text. */
+.walk-item > :last-child {
+  flex: 1 1 200px;
+}
 .walk-item {
   display: flex;
-  gap: 10px;
+  flex-wrap: wrap;
+  gap: 0 10px;
   margin-top: 16px;
   padding: 12px 14px;
   border: 1px solid var(--line);
