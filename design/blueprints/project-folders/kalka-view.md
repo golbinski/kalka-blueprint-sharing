@@ -1,7 +1,7 @@
 ---
 kalka_parent: 09372c02-7e40-4ee1-bf21-e3f062af904f
 repo: golbinski/kalka
-base_sha: df86ce2a2d59c9d24b0124adde8bd11d60840d7c
+base_sha: 8aa89f216e7315b05292204b8bc7f9c9d6429af2
 ---
 
 # kalka view: a project folder in the browser
